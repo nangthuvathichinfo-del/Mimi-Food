@@ -1,0 +1,10 @@
+node_modules/
+dist/
+.env
+.env.local
+.env.production
+.firebase/
+*.tsbuildinfo
+dist-proto/
+test-results/
+playwright-report/

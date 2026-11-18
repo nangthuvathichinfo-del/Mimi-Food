@@ -1,0 +1,12 @@
+# Gitleaks config: keep all default rules, only silence known false positives.
+[extend]
+useDefault = true
+
+# Taxonomy slugs such as "key": "vitamin-b12-supplements" match generic-api-key.
+# These files hold category ids only, never credentials.
+[allowlist]
+description = "Taxonomy category keys are not secrets"
+paths = [
+  '''frontend/src/api/taxonomy-groups\.json$''',
+  '''backend/internal/taxonomy/groups\.json$''',
+]
