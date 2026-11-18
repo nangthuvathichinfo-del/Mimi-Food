@@ -1,0 +1,295 @@
+package user
+
+import (
+	"context"
+	"regexp"
+	"strings"
+	"time"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/smartlife-lab/mimi/backend/internal/apperr"
+	"github.com/smartlife-lab/mimi/backend/internal/authz"
+	"github.com/smartlife-lab/mimi/backend/internal/domain"
+)
+
+// SettingsPatch là thân PUT /settings. Trường vắng mặt giữ nguyên giá trị cũ, nên
+// client chỉ cần gửi phần thay đổi. Trường lạ bị từ chối ở lớp HTTP.
+type SettingsPatch struct {
+	DisplayName        *string   `json:"display_name"`
+	LeadDays           *int      `json:"lead_days"`
+	RemindEnabled      *bool     `json:"remind_enabled"`
+	RemindFreq         *string   `json:"remind_freq"`
+	DigestTime         *string   `json:"digest_time"`
+	Timezone           *string   `json:"timezone"`
+	Channels           *[]string `json:"channels"`
+	ReplacementEnabled *bool     `json:"replacement_enabled"`
+	SaleEnabled        *bool     `json:"sale_enabled"`
+	Lang               *string   `json:"lang"`
+	// Country: nước để lấy giá online. Cài đặt cho chọn VN, US (mẹ chốt 03/11); SG vẫn nhận để
+	// người đã chọn trước đó dùng tiếp. Vắng: đoán theo múi giờ.
+	Country *string `json:"country"`
+	// Currency: tiền tệ hiển thị của người này (VND, USD), mẹ chốt 03/11. Vắng: VND.
+	Currency *string `json:"currency"`
+	// Relations: tên gọi người nhà mà người này đặt, theo uid (Anh, Chị, Bố...). Chỉ gửi
+	// phần thay đổi; giá trị "" xóa tên gọi của uid đó. Mỗi tài khoản giữ bản riêng.
+	Relations map[string]string `json:"relations"`
+	// MonthlyBudgetVND: ngân sách chi mỗi tháng của người này, lưu bằng đồng (Mimi 2.2, chốt 09/11).
+	// 0 là bỏ ngân sách. Hiển thị theo tiền tệ đã chọn.
+	MonthlyBudgetVND *int64 `json:"monthly_budget_vnd"`
+}
+
+// maxBudgetVND: trần ngân sách tháng (1 tỷ đồng), chặn số gõ nhầm.
+const maxBudgetVND = 1_000_000_000
+
+// Relations là bộ tên gọi người nhà chung của app; app hiển thị theo ngôn ngữ đang dùng.
+var Relations = []string{"anh", "chi", "em", "bo", "me", "con", "ong", "ba", "khac"}
+
+const maxRelations = 50
+
+var relUIDRe = regexp.MustCompile(`^[A-Za-z0-9_-]{1,128}$`)
+
+func validRelation(r string) bool {
+	for _, x := range Relations {
+		if x == r {
+			return true
+		}
+	}
+	return false
+}
+
+// Stored là phần tài liệu users/{uid} mà cài đặt được phép đọc và ghi.
+type Stored struct {
+	DisplayName  string
+	Settings     map[string]any
+	NextNotifyAt *time.Time // khác nil: ghi next_notify_at để job digest lên lịch lại
+}
+
+// SettingsStore cập nhật trong transaction: đọc bản hiện tại, gọi apply (thuần, không
+// I/O), rồi ghi display_name, settings và next_notify_at (nếu có).
+type SettingsStore interface {
+	UpdateSettings(ctx context.Context, uid string, apply func(cur Stored) (Stored, error)) (Stored, error)
+}
+
+var remindFreqRe = regexp.MustCompile(`^[a-z_]{1,20}$`)
+
+const maxDisplayName = 40
+
+// Validate trả lỗi 422 kèm tên trường đầu tiên không hợp lệ.
+func (p SettingsPatch) Validate() error {
+	bad := func(field, msg string) error {
+		return apperr.New(apperr.CodeValidation, msg).With("field", field)
+	}
+	if p.empty() {
+		return apperr.New(apperr.CodeValidation, "No changes to save.")
+	}
+	if p.DisplayName != nil {
+		n := strings.TrimSpace(*p.DisplayName)
+		if utf8.RuneCountInString(n) > maxDisplayName || strings.IndexFunc(n, unicode.IsControl) >= 0 {
+			return bad("display_name", "Display name can be at most 40 characters.")
+		}
+	}
+	if p.LeadDays != nil && (*p.LeadDays < 1 || *p.LeadDays > 30) {
+		return bad("lead_days", "Reminder days must be 1 to 30.")
+	}
+	if p.RemindFreq != nil && !remindFreqRe.MatchString(*p.RemindFreq) {
+		return bad("remind_freq", "Invalid reminder frequency.")
+	}
+	if p.DigestTime != nil {
+		if _, _, ok := domain.ParseClock(*p.DigestTime); !ok {
+			return bad("digest_time", "Notification time must be HH:MM.")
+		}
+	}
+	if p.Timezone != nil {
+		if *p.Timezone == "" || len(*p.Timezone) > 64 {
+			return bad("timezone", "Invalid time zone.")
+		}
+		if _, err := time.LoadLocation(*p.Timezone); err != nil {
+			return bad("timezone", "Invalid time zone.")
+		}
+	}
+	if p.Channels != nil {
+		seen := map[string]bool{}
+		for _, c := range *p.Channels {
+			if (c != "in_app" && c != "email") || seen[c] {
+				return bad("channels", "Channels must be in_app and/or email, without repeats.")
+			}
+			seen[c] = true
+		}
+	}
+	if p.Country != nil && *p.Country != "VN" && *p.Country != "US" && *p.Country != "SG" {
+		return bad("country", "Country must be VN, US or SG.")
+	}
+	if p.Currency != nil && *p.Currency != "VND" && *p.Currency != "USD" {
+		return bad("currency", "Display currency must be VND or USD.")
+	}
+	if p.Lang != nil && *p.Lang != "vi" && *p.Lang != "en" {
+		return bad("lang", "Language must be vi or en.")
+	}
+	if p.MonthlyBudgetVND != nil && (*p.MonthlyBudgetVND < 0 || *p.MonthlyBudgetVND > maxBudgetVND) {
+		return bad("monthly_budget_vnd", "Monthly budget must be between 0 and 1 billion VND.")
+	}
+	if len(p.Relations) > maxRelations {
+		return bad("relations", "At most 50 family member names.")
+	}
+	for uid, rel := range p.Relations {
+		if !relUIDRe.MatchString(uid) || (rel != "" && !validRelation(rel)) {
+			return bad("relations", "Invalid family member name.")
+		}
+	}
+	return nil
+}
+
+func (p SettingsPatch) empty() bool {
+	return p.DisplayName == nil && p.LeadDays == nil && p.RemindEnabled == nil && p.RemindFreq == nil &&
+		p.DigestTime == nil && p.Timezone == nil && p.Channels == nil && p.ReplacementEnabled == nil &&
+		p.SaleEnabled == nil && p.Lang == nil && p.Country == nil && p.Currency == nil && len(p.Relations) == 0 &&
+		p.MonthlyBudgetVND == nil
+}
+
+// Apply gộp bản vá vào cài đặt hiện tại và tính lại lịch gửi bản tin khi cần.
+// Hàm thuần: nhận now từ ngoài để test được.
+func (p SettingsPatch) Apply(cur Stored, now time.Time) Stored {
+	next := Stored{DisplayName: cur.DisplayName, Settings: make(map[string]any, len(cur.Settings)+8)}
+	for k, v := range cur.Settings {
+		next.Settings[k] = v
+	}
+	if p.DisplayName != nil {
+		next.DisplayName = strings.TrimSpace(*p.DisplayName)
+	}
+	set := func(k string, v any) { next.Settings[k] = v }
+	if p.LeadDays != nil {
+		set("lead_days", int64(*p.LeadDays)) // Firestore trả số nguyên dạng int64; giữ cùng kiểu
+	}
+	if p.RemindEnabled != nil {
+		set("remind_enabled", *p.RemindEnabled)
+	}
+	if p.RemindFreq != nil {
+		set("remind_freq", *p.RemindFreq)
+	}
+	if p.DigestTime != nil {
+		set("digest_time", *p.DigestTime)
+	}
+	if p.Timezone != nil {
+		set("timezone", *p.Timezone)
+	}
+	if p.Channels != nil {
+		chs := make([]any, 0, len(*p.Channels))
+		for _, c := range *p.Channels {
+			chs = append(chs, c)
+		}
+		set("channels", chs)
+	}
+	if p.ReplacementEnabled != nil {
+		set("replacement_enabled", *p.ReplacementEnabled)
+	}
+	if p.SaleEnabled != nil {
+		set("sale_enabled", *p.SaleEnabled)
+	}
+	if p.Lang != nil {
+		set("lang", *p.Lang)
+	}
+	if p.Country != nil {
+		set("country", *p.Country)
+	}
+	if p.Currency != nil {
+		set("currency", *p.Currency)
+	}
+	if p.MonthlyBudgetVND != nil {
+		if *p.MonthlyBudgetVND == 0 {
+			delete(next.Settings, "monthly_budget_vnd")
+		} else {
+			set("monthly_budget_vnd", *p.MonthlyBudgetVND)
+		}
+	}
+	if len(p.Relations) > 0 {
+		rels := map[string]any{}
+		if old, ok := cur.Settings["relations"].(map[string]any); ok {
+			for k, v := range old {
+				rels[k] = v
+			}
+		}
+		for uid, rel := range p.Relations {
+			if rel == "" {
+				delete(rels, uid)
+			} else {
+				rels[uid] = rel
+			}
+		}
+		if len(rels) > maxRelations {
+			rels = trimRelations(rels, p.Relations)
+		}
+		set("relations", rels)
+	}
+
+	// Đổi lịch nhắc thì tính lại lượt gửi kế tiếp; job digest chỉ đọc next_notify_at.
+	scheduleChanged := p.RemindEnabled != nil || p.DigestTime != nil || p.Timezone != nil
+	if on, _ := next.Settings["remind_enabled"].(bool); on && scheduleChanged {
+		h, m := domain.DefaultDigestHour, domain.DefaultDigestMinute
+		if s, _ := next.Settings["digest_time"].(string); s != "" {
+			if hh, mm, ok := domain.ParseClock(s); ok {
+				h, m = hh, mm
+			}
+		}
+		tz, _ := next.Settings["timezone"].(string)
+		at := domain.NextDigestAt(now, domain.Location(tz), h, m)
+		next.NextNotifyAt = &at
+	}
+	return next
+}
+
+// trimRelations giữ các tên vừa đặt rồi thêm tên cũ cho đủ maxRelations, để map không lớn mãi.
+func trimRelations(all map[string]any, fresh map[string]string) map[string]any {
+	out := map[string]any{}
+	for uid, rel := range fresh {
+		if rel != "" {
+			out[uid] = rel
+		}
+	}
+	for uid, v := range all {
+		if len(out) >= maxRelations {
+			break
+		}
+		out[uid] = v
+	}
+	return out
+}
+
+// View là phản hồi PUT /settings: cài đặt sau khi lưu, kèm tên hiển thị.
+func (s Stored) View() map[string]any {
+	out := make(map[string]any, len(s.Settings)+1)
+	for k, v := range s.Settings {
+		out[k] = v
+	}
+	out["display_name"] = s.DisplayName
+	return out
+}
+
+type SettingsService struct {
+	store SettingsStore
+	now   func() time.Time
+}
+
+func NewSettingsService(store SettingsStore, now func() time.Time) *SettingsService {
+	if now == nil {
+		now = time.Now
+	}
+	return &SettingsService{store: store, now: now}
+}
+
+func (s *SettingsService) Update(ctx context.Context, p authz.Principal, patch SettingsPatch) (map[string]any, error) {
+	if err := authz.Can(p, authz.ActionWriteSettings); err != nil {
+		return nil, err
+	}
+	if err := patch.Validate(); err != nil {
+		return nil, err
+	}
+	now := s.now()
+	saved, err := s.store.UpdateSettings(ctx, p.UID, func(cur Stored) (Stored, error) {
+		return patch.Apply(cur, now), nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return saved.View(), nil
+}
