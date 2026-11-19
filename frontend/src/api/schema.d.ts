@@ -1872,6 +1872,143 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/nutrition/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * #BuildHybridAI: tìm thực phẩm trên USDA FoodData Central (proxy, khóa chỉ ở máy chủ)
+         * @description Ứng viên đã xếp hạng (Foundation, SR Legacy trước; khớp raw/cooked). Giá trị trên 100 g theo mã chất dinh dưỡng; chất thiếu nằm trong missing, không bao giờ thành 0. Chỉ có khi máy chủ có USDA_FDC_API_KEY.
+         */
+        get: {
+            parameters: {
+                query: {
+                    q: string;
+                    prep?: "raw" | "cooked";
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["NutritionSearch"];
+                    };
+                };
+                422: components["responses"]["Error"];
+                429: components["responses"]["Error"];
+                503: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/nutrition/food/{fdcId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** #BuildHybridAI: chi tiết một bản ghi FDC, chuẩn hóa về 100 g */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    fdcId: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["NutritionFood"];
+                    };
+                };
+                404: components["responses"]["Error"];
+                429: components["responses"]["Error"];
+                503: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/nutrition/calculate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** #BuildHybridAI: tính dinh dưỡng món ăn = Σ gram/100 × giá trị trên 100 g (máy chủ tự đọc FDC theo fdc_id) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        servings?: number;
+                        lines: {
+                            name: string;
+                            grams: number;
+                            /** Format: int64 */
+                            fdc_id?: number;
+                        }[];
+                    };
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["NutritionCalculation"];
+                    };
+                };
+                404: components["responses"]["Error"];
+                422: components["responses"]["Error"];
+                503: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/plan/delegated": {
         parameters: {
             query?: never;
@@ -3234,6 +3371,79 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** @description Vắng khóa = USDA không có số liệu */
+        NutrientValues: {
+            kcal?: number;
+            protein_g?: number;
+            carbs_g?: number;
+            fat_g?: number;
+        };
+        /** @enum {string} */
+        NutrientKey: "kcal" | "protein_g" | "carbs_g" | "fat_g";
+        NutritionCandidate: {
+            /** Format: int64 */
+            fdc_id: number;
+            description: string;
+            data_type: string;
+            brand?: string;
+            per_100g: components["schemas"]["NutrientValues"];
+            missing: components["schemas"]["NutrientKey"][];
+            score: number;
+            energy_from?: {
+                nutrient_id?: number;
+                name?: string;
+            };
+        };
+        NutritionSearch: {
+            query: string;
+            prep?: string;
+            source: string;
+            candidates: components["schemas"]["NutritionCandidate"][];
+        };
+        NutritionFood: {
+            /** Format: int64 */
+            fdc_id: number;
+            description: string;
+            data_type: string;
+            brand?: string;
+            per_100g: components["schemas"]["NutrientValues"];
+            missing: components["schemas"]["NutrientKey"][];
+            energy_from?: {
+                nutrient_id?: number;
+                name?: string;
+            };
+            source: string;
+            /** Format: date-time */
+            retrieved_at: string;
+        };
+        NutritionCalculation: {
+            source: string;
+            sources: {
+                /** Format: int64 */
+                fdc_id?: number;
+                description?: string;
+                data_type?: string;
+                retrieved_at?: string;
+            }[];
+            result: {
+                servings: number;
+                totals: components["schemas"]["NutrientValues"];
+                per_serving: components["schemas"]["NutrientValues"];
+                incomplete: components["schemas"]["NutrientKey"][];
+                calculation_version: string;
+                disclaimer: string;
+                lines: {
+                    name?: string;
+                    grams?: number;
+                    /** Format: int64 */
+                    fdc_id?: number;
+                    nutrients?: components["schemas"]["NutrientValues"];
+                    missing?: components["schemas"]["NutrientKey"][];
+                    /** @enum {string} */
+                    match_status?: "matched" | "unmatched";
+                }[];
+            };
+        };
         /** @description Một phần tin nhắn. Có đúng một trong text, functionCall, functionResponse. */
         AiPart: {
             text?: string;

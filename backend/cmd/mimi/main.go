@@ -13,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/smartlife-lab/mimi/backend/internal/channel3"
+	"github.com/smartlife-lab/mimi/backend/internal/nutrition"
 	"log/slog"
 	"net/http"
 	"os"
@@ -176,12 +177,21 @@ func serveAPI(ctx context.Context, cfg config.Config, log *slog.Logger, store *f
 		Accounts:     account.New(store, store, auth),
 		SignIn:       auth,
 		Assistant:    ask,
+		Nutrition:    nutritionSource(cfg),
 	}, httpapi.WithTimeouts(cfg.ReadTimeout, cfg.DefaultTimeout), httpapi.WithIdempotency(fsstore.NewIdempotency(store)),
 		httpapi.WithSharedLimiter(fsstore.NewRateLimiter(store)))
 	if err != nil {
 		return err
 	}
 	return listen(ctx, log, cfg.Port, api.Handler())
+}
+
+// nutritionSource: proxy USDA FoodData Central khi có khóa (USDA_FDC_API_KEY); không có thì tắt route.
+func nutritionSource(cfg config.Config) httpapi.Nutrition {
+	if c := nutrition.New(cfg.USDAKey); c != nil {
+		return c
+	}
+	return nil
 }
 
 // newPayments chọn PayPal theo PAYPAL_MODE. off trả nil: các route thanh toán báo

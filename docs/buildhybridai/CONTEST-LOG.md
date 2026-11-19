@@ -2,6 +2,23 @@
 
 Mốc code có sẵn: `1716911` (Mimi 0028). Mới nhất ở trên.
 
+## 2026-11-19 · Gate 3: proxy USDA và bộ tính dinh dưỡng (backend)
+
+Mới:
+- `backend/internal/nutrition/`: client FDC (khóa qua header `X-Api-Key`, cache chi tiết 7 ngày), ánh xạ
+  chất dinh dưỡng theo mã và đơn vị, xếp hạng ứng viên (Foundation/SR Legacy, raw/cooked), bộ tính
+  `Σ gram/100 × giá trị/100 g` có `incomplete` thay cho số 0 bịa.
+- `backend/internal/httpapi/nutrition.go`: `GET /nutrition/search`, `GET /nutrition/food/{fdcId}`,
+  `POST /nutrition/calculate` (máy chủ tự đọc FDC theo fdc_id).
+- `docs/buildhybridai/usda-setup.md`: cách lưu khóa mới vào Secret Manager.
+
+Chạm code cũ: `httpapi/server.go` (thêm dependency tùy chọn `Nutrition` và 3 route), `config.go`
+(`USDA_FDC_API_KEY`), `cmd/mimi/main.go` (nối client), `api/openapi.yaml` + `frontend/src/api/schema.d.ts`
+(hợp đồng), `deploy/cloudshell-setup.sh` (gắn secret nếu có). Không có khóa thì mọi thứ chạy như cũ.
+
+Kiểm tra: `go vet ./...`, `go test ./...` (thêm `internal/nutrition`, `TestNutritionRoutes`), `tsc -b`.
+Test dùng JSON tự dựng theo cấu trúc FDC; chưa gọi USDA thật vì chưa có khóa mới.
+
 ## 2026-11-19 · Chỉnh gate theo tài liệu bàn giao
 
 - `docs/buildhybridai/gates.md` viết lại theo S01–S07 và AC01–AC07; thêm `brief-tom-tat.md`.

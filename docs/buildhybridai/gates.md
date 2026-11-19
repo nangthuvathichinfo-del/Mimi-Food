@@ -40,7 +40,7 @@ Bằng chứng: file JSON báo cáo + ảnh chụp màn hình, lưu vào `docs/b
   trên Chrome có Nano → `ON_DEVICE`.
 - Nghiệm thu: mỗi bước suy luận ghi `{task, provider, model, execution: local|cloud, durationMs, status}`.
 
-## Gate 3 · USDA proxy và bộ tính dinh dưỡng (AC04, AC07)
+## Gate 3 · USDA proxy và bộ tính dinh dưỡng (AC04, AC07) — CODE XONG, CHỜ KHÓA USDA ĐỂ CHẠY THẬT
 
 - Backend Go: `GET /api/nutrition/search?q=` và `GET /api/nutrition/food/{fdcId}`; key mới trong Secret
   Manager (`usda-fdc-api-key`), gửi qua header `X-Api-Key`, không log URL; cache theo `fdcId`; giới hạn tần suất.

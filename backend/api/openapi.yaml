@@ -543,6 +543,56 @@ paths:
         "422": { $ref: "#/components/responses/Error" }
         "429": { $ref: "#/components/responses/Error" }
         "503": { $ref: "#/components/responses/Error" }
+  /nutrition/search:
+    get:
+      tags: [nutrition]
+      summary: "#BuildHybridAI: tìm thực phẩm trên USDA FoodData Central (proxy, khóa chỉ ở máy chủ)"
+      description: >-
+        Ứng viên đã xếp hạng (Foundation, SR Legacy trước; khớp raw/cooked). Giá trị trên 100 g theo mã chất
+        dinh dưỡng; chất thiếu nằm trong missing, không bao giờ thành 0. Chỉ có khi máy chủ có USDA_FDC_API_KEY.
+      parameters:
+        - { name: q, in: query, required: true, schema: { type: string, maxLength: 120 } }
+        - { name: prep, in: query, required: false, schema: { type: string, enum: [raw, cooked] } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/NutritionSearch" } } } }
+        "422": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
+  /nutrition/food/{fdcId}:
+    get:
+      tags: [nutrition]
+      summary: "#BuildHybridAI: chi tiết một bản ghi FDC, chuẩn hóa về 100 g"
+      parameters: [{ name: fdcId, in: path, required: true, schema: { type: integer, format: int64 } }]
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/NutritionFood" } } } }
+        "404": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
+  /nutrition/calculate:
+    post:
+      tags: [nutrition]
+      summary: "#BuildHybridAI: tính dinh dưỡng món ăn = Σ gram/100 × giá trị trên 100 g (máy chủ tự đọc FDC theo fdc_id)"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [lines]
+              properties:
+                servings: { type: number }
+                lines:
+                  type: array
+                  maxItems: 30
+                  items:
+                    type: object
+                    required: [name, grams]
+                    properties: { name: { type: string }, grams: { type: number }, fdc_id: { type: integer, format: int64 } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/NutritionCalculation" } } } }
+        "404": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
   /plan/delegated:
     get:
       tags: [plan, household]
@@ -927,6 +977,73 @@ components:
       content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
 
   schemas:
+    NutrientValues:
+      type: object
+      description: "Vắng khóa = USDA không có số liệu"
+      properties: { kcal: { type: number }, protein_g: { type: number }, carbs_g: { type: number }, fat_g: { type: number } }
+    NutrientKey: { type: string, enum: [kcal, protein_g, carbs_g, fat_g] }
+    NutritionCandidate:
+      type: object
+      required: [fdc_id, description, data_type, per_100g, missing, score]
+      properties:
+        fdc_id: { type: integer, format: int64 }
+        description: { type: string }
+        data_type: { type: string }
+        brand: { type: string }
+        per_100g: { $ref: "#/components/schemas/NutrientValues" }
+        missing: { type: array, items: { $ref: "#/components/schemas/NutrientKey" } }
+        score: { type: integer }
+        energy_from: { type: object, properties: { nutrient_id: { type: integer }, name: { type: string } } }
+    NutritionSearch:
+      type: object
+      required: [query, candidates, source]
+      properties:
+        query: { type: string }
+        prep: { type: string }
+        source: { type: string }
+        candidates: { type: array, items: { $ref: "#/components/schemas/NutritionCandidate" } }
+    NutritionFood:
+      type: object
+      required: [fdc_id, description, data_type, per_100g, missing, source, retrieved_at]
+      properties:
+        fdc_id: { type: integer, format: int64 }
+        description: { type: string }
+        data_type: { type: string }
+        brand: { type: string }
+        per_100g: { $ref: "#/components/schemas/NutrientValues" }
+        missing: { type: array, items: { $ref: "#/components/schemas/NutrientKey" } }
+        energy_from: { type: object, properties: { nutrient_id: { type: integer }, name: { type: string } } }
+        source: { type: string }
+        retrieved_at: { type: string, format: date-time }
+    NutritionCalculation:
+      type: object
+      required: [result, sources, source]
+      properties:
+        source: { type: string }
+        sources:
+          type: array
+          items: { type: object, properties: { fdc_id: { type: integer, format: int64 }, description: { type: string }, data_type: { type: string }, retrieved_at: { type: string } } }
+        result:
+          type: object
+          required: [lines, servings, totals, per_serving, incomplete, calculation_version, disclaimer]
+          properties:
+            servings: { type: number }
+            totals: { $ref: "#/components/schemas/NutrientValues" }
+            per_serving: { $ref: "#/components/schemas/NutrientValues" }
+            incomplete: { type: array, items: { $ref: "#/components/schemas/NutrientKey" } }
+            calculation_version: { type: string }
+            disclaimer: { type: string }
+            lines:
+              type: array
+              items:
+                type: object
+                properties:
+                  name: { type: string }
+                  grams: { type: number }
+                  fdc_id: { type: integer, format: int64 }
+                  nutrients: { $ref: "#/components/schemas/NutrientValues" }
+                  missing: { type: array, items: { $ref: "#/components/schemas/NutrientKey" } }
+                  match_status: { type: string, enum: [matched, unmatched] }
     AiPart:
       type: object
       description: Một phần tin nhắn. Có đúng một trong text, functionCall, functionResponse.

@@ -1,0 +1,158 @@
+package nutrition
+
+import (
+	"math"
+	"sort"
+	"strings"
+)
+
+// CalculationVersion tăng khi đổi cách tính, để bản ghi Food History truy được phép tính đã dùng.
+const CalculationVersion = "nutrition-calc/1"
+
+// Disclaimer hiện dưới kết quả (bản thiết kế S05).
+const Disclaimer = "Estimated from ingredients and USDA FoodData Central; amounts may differ from actual meal."
+
+// Line là một nguyên liệu đã xác nhận: số gram người dùng nhập và dữ liệu FDC trên 100 g.
+type Line struct {
+	Name    string  `json:"name"`
+	Grams   float64 `json:"grams"`
+	FDCID   int64   `json:"fdc_id,omitempty"`
+	Per100g Per100g `json:"per_100g,omitempty"`
+}
+
+// LineResult là dinh dưỡng của một nguyên liệu theo số gram.
+type LineResult struct {
+	Name        string  `json:"name"`
+	Grams       float64 `json:"grams"`
+	FDCID       int64   `json:"fdc_id,omitempty"`
+	Nutrients   Per100g `json:"nutrients"`
+	Missing     []Key   `json:"missing"`
+	MatchStatus string  `json:"match_status"` // matched | unmatched
+}
+
+// Result: tổng cả món và mỗi khẩu phần. Totals chỉ cộng các giá trị có thật; Incomplete liệt kê
+// chất nào có ít nhất một nguyên liệu thiếu số liệu (tổng đó là cận dưới, không phải số đủ).
+type Result struct {
+	Lines              []LineResult `json:"lines"`
+	Servings           float64      `json:"servings"`
+	Totals             Per100g      `json:"totals"`
+	PerServing         Per100g      `json:"per_serving"`
+	Incomplete         []Key        `json:"incomplete"`
+	CalculationVersion string       `json:"calculation_version"`
+	Disclaimer         string       `json:"disclaimer"`
+}
+
+// Calculate: N = Σ grams/100 × N_per100g. Nguyên liệu không có FDC thì không tính và ghi "unmatched".
+func Calculate(lines []Line, servings float64) Result {
+	if servings <= 0 || math.IsNaN(servings) || math.IsInf(servings, 0) {
+		servings = 1
+	}
+	res := Result{Lines: make([]LineResult, 0, len(lines)), Servings: servings, Totals: Per100g{}, PerServing: Per100g{},
+		Incomplete: []Key{}, CalculationVersion: CalculationVersion, Disclaimer: Disclaimer}
+	incomplete := map[Key]bool{}
+	seen := map[Key]bool{}
+	for _, l := range lines {
+		g := l.Grams
+		if g < 0 || math.IsNaN(g) || math.IsInf(g, 0) {
+			g = 0
+		}
+		lr := LineResult{Name: l.Name, Grams: g, FDCID: l.FDCID, Nutrients: Per100g{}, Missing: []Key{}, MatchStatus: "matched"}
+		if l.FDCID == 0 || l.Per100g == nil {
+			lr.MatchStatus = "unmatched"
+		}
+		for _, k := range Keys {
+			v, ok := l.Per100g[k]
+			if !ok || lr.MatchStatus == "unmatched" {
+				lr.Missing = append(lr.Missing, k)
+				incomplete[k] = true
+				continue
+			}
+			n := g / 100 * v
+			lr.Nutrients[k] = round1(n)
+			res.Totals[k] += n
+			seen[k] = true
+		}
+		res.Lines = append(res.Lines, lr)
+	}
+	for _, k := range Keys {
+		if !seen[k] {
+			delete(res.Totals, k) // không nguyên liệu nào có số liệu: để thiếu, không ghi 0
+			continue
+		}
+		res.PerServing[k] = round1(res.Totals[k] / servings)
+		res.Totals[k] = round1(res.Totals[k])
+	}
+	for _, k := range Keys {
+		if incomplete[k] {
+			res.Incomplete = append(res.Incomplete, k)
+		}
+	}
+	return res
+}
+
+func round1(x float64) float64 { return math.Round(x*10) / 10 }
+
+// ---------------- Xếp hạng kết quả tìm kiếm ----------------
+
+var dataTypeScore = map[string]int{"Foundation": 30, "SR Legacy": 25, "Survey (FNDDS)": 15, "Branded": 0}
+
+// Rank xếp ứng viên: loại dữ liệu đáng tin, khớp từ khóa, khớp raw/cooked, đủ 4 chất.
+// Thứ tự ổn định để test được; không loại bỏ ứng viên nào (người dùng vẫn chọn được).
+func Rank(cs []Candidate, query, prep string) []Candidate {
+	qWords := words(query)
+	prep = strings.ToLower(strings.TrimSpace(prep))
+	for i := range cs {
+		c := &cs[i]
+		d := strings.ToLower(c.Description)
+		dWords := words(d)
+		s := dataTypeScore[c.DataType]
+		hit := 0
+		for w := range qWords {
+			if dWords[w] {
+				hit++
+			}
+		}
+		if len(qWords) > 0 {
+			s += 30 * hit / len(qWords)
+		}
+		cooked := containsAny(d, "cooked", "boiled", "roasted", "grilled", "fried", "baked", "broiled", "steamed", "scrambled", "poached", "toasted")
+		raw := strings.Contains(d, "raw")
+		switch prep {
+		case "cooked":
+			if cooked {
+				s += 15
+			} else if raw {
+				s -= 15
+			}
+		case "raw":
+			if raw {
+				s += 15
+			} else if cooked {
+				s -= 15
+			}
+		}
+		s -= 5 * len(c.Missing)
+		c.Score = s
+	}
+	sort.SliceStable(cs, func(i, j int) bool { return cs[i].Score > cs[j].Score })
+	return cs
+}
+
+func words(s string) map[string]bool {
+	out := map[string]bool{}
+	for _, w := range strings.FieldsFunc(strings.ToLower(s), func(r rune) bool { return !(r >= 'a' && r <= 'z' || r >= '0' && r <= '9') }) {
+		if len(w) > 1 {
+			out[strings.TrimSuffix(w, "s")] = true
+		}
+	}
+	return out
+}
+
+func containsAny(s string, subs ...string) bool {
+	for _, x := range subs {
+		if strings.Contains(s, x) {
+			return true
+		}
+	}
+	return false
+}
