@@ -57,7 +57,9 @@ function render() {
   const pass = (id: string) => rows.some((r) => r.id === id && r.status === "pass");
   const ok = pass("env") && pass("text") && pass("json");
   $("verdict").textContent = ok
-    ? "GATE 1 ĐẠT: Gemini Nano trả lời trên máy (inferenceSource = ON_DEVICE)."
+    ? pass("image")
+      ? "GATE 1 ĐẠT · Phương án A: Gemini Nano chạy trên máy cả chữ lẫn ảnh (inferenceSource = ON_DEVICE)."
+      : "GATE 1 ĐẠT · Phương án B: Gemini Nano chạy chữ trên máy (ON_DEVICE). Ảnh chưa PASS: chạy bài 5 hoặc dùng cloud cho ảnh."
     : "Gate 1 chưa đạt: cần bài 1 (môi trường), 3 (chữ) và 4 (JSON) cùng PASS trên Google Chrome.";
   $("verdict").className = ok ? "verdict pass" : "verdict";
 }
@@ -172,8 +174,9 @@ const MEAL_SCHEMA = {
           name: { type: "string" },
           usda_query: { type: "string" },
           grams: { type: "number" },
+          preparation_state: { type: "string", enum: ["raw", "cooked", "unknown"] },
         },
-        required: ["name", "usda_query", "grams"],
+        required: ["name", "usda_query", "grams", "preparation_state"],
       },
     },
   },
@@ -182,10 +185,10 @@ const MEAL_SCHEMA = {
 
 async function json() {
   const model = createHybridModel({ mode: InferenceMode.ONLY_ON_DEVICE, jsonSchema: MEAL_SCHEMA });
-  const title = "4. JSON theo schema trên máy (bóc tách món ăn)";
+  const title = "4. Chuẩn hóa nguyên liệu → JSON trên máy (tác vụ local của phương án B)";
   try {
     const prompt =
-      "Extract each food in this meal with an estimated weight in grams and a short USDA FoodData Central search query: two boiled eggs, one bowl of white rice, a handful of spinach.";
+      "Normalize these meal ingredients for a USDA FoodData Central lookup. For each, give the English name, a short USDA search query, the weight in grams, and whether it is raw or cooked: 2 fried eggs, 2 slices bacon, 1 slice whole wheat toast, a little butter.";
     const r = await runHybrid(model, prompt);
     let parsed: unknown = null;
     let validJson = false;
@@ -216,7 +219,7 @@ async function image() {
   }
   const model = createHybridModel({ mode: InferenceMode.ONLY_ON_DEVICE, image: true, jsonSchema: MEAL_SCHEMA });
   try {
-    const prompt = "List the foods visible in this photo, each with an estimated weight in grams and a short USDA FoodData Central search query.";
+    const prompt = "List the foods visible in this photo, each with an estimated weight in grams, a short USDA FoodData Central search query, and whether it is raw or cooked.";
     const r = await runHybrid(model, [prompt, await imagePart(f)]);
     check("image", title, r, prompt, { file_type: f.type, file_kb: Math.round(f.size / 1024) });
   } catch (e) {

@@ -2,6 +2,11 @@
 
 Mốc code có sẵn: `1716911` (Mimi 0028). Mới nhất ở trên.
 
+## 2026-11-19 · Chỉnh gate theo tài liệu bàn giao
+
+- `docs/buildhybridai/gates.md` viết lại theo S01–S07 và AC01–AC07; thêm `brief-tom-tat.md`.
+- Gate 1: bài 4 thành tác vụ chuẩn hóa nguyên liệu (tên USDA, raw/cooked) dùng cho phương án B.
+
 ## 2026-11-19 · Gate 0 và công cụ Gate 1
 
 Nhánh `claude/project-thread-ljtnvu`.

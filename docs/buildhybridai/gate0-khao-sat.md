@@ -45,9 +45,9 @@ Ngày: 2026-11-19 · Mốc code: `1716911` (Mimi 0028)
 
 | Rủi ro | Xử lý |
 |---|---|
-| Gemini Nano chưa hỗ trợ tiếng Việt (mặc định SDK khai báo `en`) | Gate 1 đo `availability` cho `vi`; nếu không có, prompt và JSON bằng tiếng Anh, giao diện dịch tên món qua bảng/i18n |
+| Gemini Nano có thể chưa hỗ trợ tiếng Việt | Brief chốt thị trường Mỹ, giao diện `en-US`: prompt và JSON bằng tiếng Anh. Gate 1 vẫn ghi `availability_text_vi` để tham khảo |
 | Máy người dùng không đủ phần cứng / dung lượng | Cloud fallback; ghi rõ nguồn suy luận trên giao diện |
 | Ảnh trên máy chỉ nhận JPEG/PNG, giới hạn ~9216 token | `imagePart()` chuyển sang JPEG, thu nhỏ cạnh dài 1024px |
 | App Check bắt buộc cho AI Logic cloud | Dùng reCAPTCHA Enterprise sẵn có; dev dùng debug token |
-| Khóa USDA FDC không được lộ | Gọi qua backend Go (route mới), khóa trong Secret Manager |
+| Khóa USDA FDC không được lộ; key cũ đã lộ trong ảnh chụp | Thu hồi, cấp key mới; gọi qua backend Go (route mới), khóa trong Secret Manager |
 | Không làm hỏng demo `mimi-1-5` | Chỉ deploy lên `mimi-food-devpost` |

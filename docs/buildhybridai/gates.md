@@ -1,65 +1,75 @@
 # Các bước (gate) và điều kiện nghiệm thu
 
-Mỗi gate chỉ coi là xong khi đủ điều kiện nghiệm thu, có bằng chứng lưu lại. Gate sau không bắt đầu
-phần phụ thuộc khi gate trước chưa đạt.
+Theo hai tài liệu bàn giao của Liên (17/11/2026): "Mimi Food – Liên bàn giao" (định hướng sản phẩm,
+USDA) và bản thiết kế màn hình S01–S07 với nghiệm thu AC01–AC07. Tóm tắt: [brief-tom-tat.md](brief-tom-tat.md).
+Mỗi gate chỉ xong khi đủ điều kiện nghiệm thu và có bằng chứng lưu lại.
 
-> Ghi chú: bản này soạn trước khi có file brief `BuildHybridAI_2026_Mimi_Food_Intelligence_Brief_Claude.md`;
-> sẽ chỉnh tên và điều kiện cho khớp brief khi có.
-
-## Gate 0 · Khảo sát và khả năng triển khai — ĐẠT (2026-11-19)
+## Gate 0 · Khảo sát và khả năng triển khai — ĐẠT (19/11)
 
 - Kết quả: [gate0-khao-sat.md](gate0-khao-sat.md).
-- Nghiệm thu: bảng thành phần dùng lại, bảng đối chiếu yêu cầu, SDK có API Hybrid, build qua.
 
-## Gate 1 · Gemini Nano chạy THẬT trên Chrome Desktop — CHỜ NGƯỜI DÙNG CHẠY
+## Gate 1 · GO/NO-GO Local AI trên Chrome Windows — CHỜ CHẠY TRÊN MÁY
 
-Công cụ: trang `frontend/ai-check.html` (`npm run build:gate1` → `dist-gate1/mimi-ai-check.html`,
-một file tự chạy; khi deploy app thì ở `/ai-check`).
+Trả lời câu hỏi (1)–(3) của bản thiết kế: Chrome nào chạy được on-device qua Firebase AI Logic, có nhận
+ảnh không, nếu không thì tác vụ chữ nào chạy local.
 
-Chuẩn bị máy: Google Chrome Desktop 139+, `chrome://flags/#prompt-api-for-gemini-nano-multimodal-input`
-= Enabled, khởi động lại Chrome, đủ dung lượng trống cho model.
+Công cụ: `frontend/ai-check.html` (`npm run build:gate1` → `dist-gate1/mimi-ai-check.html`).
+Chuẩn bị: Google Chrome Desktop 139+, `chrome://flags/#prompt-api-for-gemini-nano-multimodal-input` = Enabled.
 
 | # | Bài thử | Đạt khi |
 |---|---|---|
 | 1 | Môi trường | Google Chrome ≥ 139, secure context, có `LanguageModel` |
-| 2 | Tải model | `initializeDeviceModel()` xong, `availability` = `available` |
-| 3 | Chữ, `ONLY_ON_DEVICE` | `inferenceSource = ON_DEVICE`, có nội dung, không phải câu lặp lại |
-| 4 | JSON theo schema, `ONLY_ON_DEVICE` | như 3 + JSON hợp lệ có mảng `items` |
-| 5 | Ảnh bữa ăn, `ONLY_ON_DEVICE` | như 3 (không bắt buộc cho Gate 1, bắt buộc trước Gate 3) |
-| 6 | Thử mất mạng | Bật Offline, chạy lại 3 và 4: vẫn PASS với `navigator_onLine: false` |
+| 2 | Tải model | `availability` = `available` |
+| 3 | Chữ, `ONLY_ON_DEVICE` | `inferenceSource = ON_DEVICE`, có nội dung, không lặp lời nhắc |
+| 4 | Chuẩn hóa nguyên liệu → JSON (tác vụ local của phương án B) | như 3 + JSON hợp lệ |
+| 5 | Ảnh món ăn, `ONLY_ON_DEVICE` (quyết định phương án A) | như 3 |
+| 6 | Mất mạng | Offline, chạy lại 3 và 4: vẫn PASS, `navigator_onLine: false` |
 
-Nghiệm thu Gate 1: bài 1, 3, 4 PASS và bài 6 làm được; file JSON báo cáo lưu vào
-`docs/buildhybridai/evidence/` kèm ảnh chụp màn hình. Ghi thêm `availability_text_vi` để quyết định
-ngôn ngữ trên máy.
+Quyết định:
+- 1, 3, 4, 5 PASS → **Phương án A**: nhận diện ảnh local, cloud là fallback.
+- 1, 3, 4 PASS, 5 FAIL → **Phương án B**: ảnh qua cloud, chuẩn hóa nguyên liệu (tên USDA, raw/cooked) chạy local.
+- 3 FAIL → NO-GO cho Local AI; không được gắn nhãn Hybrid (theo bản thiết kế mục 5).
 
-## Gate 2 · Cloud fallback qua Firebase AI Logic
+Bằng chứng: file JSON báo cáo + ảnh chụp màn hình, lưu vào `docs/buildhybridai/evidence/`
+(ghi phiên bản Chrome, SDK, model theo câu hỏi mục 9).
 
-- Bật Firebase AI Logic (Gemini Developer API) và App Check cho web app trên `mimi-food-devpost`.
-- Test: `PREFER_ON_DEVICE` trên Chrome có Nano → `ON_DEVICE`; trên trình duyệt không có Nano
-  (Firefox/Safari hoặc Chrome tắt flag) → `IN_CLOUD`; `ONLY_IN_CLOUD` → `IN_CLOUD`.
-- Nghiệm thu: ba trường hợp đều ghi đúng nguồn trên giao diện và trong báo cáo.
+## Gate 2 · Cloud qua Firebase AI Logic (AC06 phần cloud)
 
-## Gate 3 · USDA FoodData Central
+- Bật Firebase AI Logic (Gemini Developer API) + App Check cho web app trên `mimi-food-devpost`.
+- Test: `ONLY_IN_CLOUD` → `IN_CLOUD`; `PREFER_ON_DEVICE` trên trình duyệt không có Nano → `IN_CLOUD`;
+  trên Chrome có Nano → `ON_DEVICE`.
+- Nghiệm thu: mỗi bước suy luận ghi `{task, provider, model, execution: local|cloud, durationMs, status}`.
 
-- Route backend mới `GET /api/nutrition/search?q=` và `GET /api/nutrition/food/{fdcId}`; khóa API
-  trong Secret Manager; cache theo `fdcId`; chuẩn hóa về kcal, protein, chất béo, carb, chất xơ trên 100 g.
-- Test Go: parse mẫu JSON FDC (Foundation, SR Legacy, Branded), tính theo gram, lỗi mạng / 429.
-- Nghiệm thu: "boiled egg 100 g" trả số khớp FDC (sai số làm tròn ≤ 1%).
+## Gate 3 · USDA proxy và bộ tính dinh dưỡng (AC04, AC07)
 
-## Gate 4 · Scan Your Meal
+- Backend Go: `GET /api/nutrition/search?q=` và `GET /api/nutrition/food/{fdcId}`; key mới trong Secret
+  Manager (`usda-fdc-api-key`), gửi qua header `X-Api-Key`, không log URL; cache theo `fdcId`; giới hạn tần suất.
+- Ánh xạ theo **mã chất dinh dưỡng**: Energy kcal (1008, hoặc 2047/2048 Atwater khi 1008 vắng, ghi rõ),
+  Protein (1003), Carbohydrate by difference (1005), Total lipid (1004); đơn vị phải là g / kcal.
+- Ưu tiên Foundation / SR Legacy; khớp raw/cooked; không tự lấy kết quả đầu tiên.
+- Phép tính: `N = Σ grams/100 × N_per100g`; thiếu thì ghi `missingNutrients`, không đổi thành 0.
+- Test Go: JSON mẫu FDC (Foundation, SR Legacy, Branded), kJ vs kcal, thiếu chất, 404, 429, key sai.
+- Nghiệm thu: bảng 5 nguyên liệu (egg, chicken breast, avocado, broccoli, rice) có fdcId truy vết được.
 
-- Ảnh → Nano (multimodal, JSON `items[{name, usda_query, grams}]`) → người dùng sửa món/gram →
-  USDA → tổng dinh dưỡng bữa ăn. Hiện nhãn "Chạy trên máy" / "Chạy trên cloud".
-- Test: e2e Playwright ở chế độ mock (AI giả có ghi rõ là giả, chỉ để test giao diện), test đơn vị
-  phép cộng dinh dưỡng, chạy thật 5 ảnh mẫu trên Chrome của người dùng.
-- Nghiệm thu: 5/5 ảnh ra danh sách món, sửa được, tổng dinh dưỡng đúng theo FDC; bằng chứng ON_DEVICE.
+## Gate 4 · Scan Food P0 (S01–S05; AC01–AC04, AC06)
 
-## Gate 5 · What Should I Eat Today?
+- S01: nút "Scan" trên Home mở chọn Scan Receipt / Scan Food. Scan Receipt giữ nguyên luồng cũ.
+- S02 chụp/tải ảnh (4:3, lỗi quyền, ảnh sai, quá lớn) → S03 tiến trình theo trạng thái thật →
+  S04 sửa nguyên liệu/gram, "Please confirm" cho dầu/sốt → S05 kcal/protein/carbs/fat, FDC ID,
+  thẻ "How Mimi analyzed this meal".
+- Test: e2e Playwright ở chế độ mock (AI giả có nhãn "mock", chỉ test giao diện); Scan Receipt hồi quy;
+  5 món test của Liên chạy thật trên Chrome.
 
-- Thay trang "Sắp ra mắt" ở `/today`: lấy đồ đang có trong nhà + bữa đã ăn hôm nay → Nano gợi ý
-  3 món (JSON) → USDA tính dinh dưỡng từng món.
-- Nghiệm thu: gợi ý chỉ dùng nguyên liệu có trong nhà (kiểm bằng code), có dinh dưỡng, chạy được offline trên máy.
+## Gate 5 · Food History P1 (S06; AC05, AC07)
 
-## Gate 6 · Đóng gói nộp bài
+- Lưu sau khi xác nhận; không tạo transaction, không trừ kho; xóa được; rules theo user.
 
-- Deploy lên `mimi-food-devpost`, video demo (có cảnh tắt mạng), README cuộc thi, CONTEST-LOG đầy đủ.
+## Gate 6 · What Should I Eat Today? (S07)
+
+- Hai tài liệu khác nhau: bản bàn giao đưa 5 món chọn lọc vào MVP, bản thiết kế để P2 và giữ "Coming soon".
+  Chờ Liên chốt. Nếu làm: 5 món cố định, nguyên liệu, các bước, dinh dưỡng từ Gate 3; không tuyên bố cá nhân hóa theo kho.
+
+## Gate 7 · Nộp bài (mốc 26–29/11)
+
+- Deploy `mimi-food-devpost`, video tiếng Anh ≤ 3 phút (có cảnh Local/Cloud), README, CONTEST-LOG,
+  kiểm repo không có key.
