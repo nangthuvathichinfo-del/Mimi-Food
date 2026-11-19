@@ -18,6 +18,7 @@ import {
   type ModelParams,
   type Part,
 } from "firebase/ai";
+import { API_MODE, firebase } from "../lib/firebase";
 
 export { InferenceMode, InferenceSource };
 export type Source = "ON_DEVICE" | "IN_CLOUD" | "UNKNOWN";
@@ -26,26 +27,19 @@ const env = import.meta.env;
 const APP_NAME = "mimi-hybrid";
 
 /** Có cấu hình Firebase thật (project bật Firebase AI Logic) thì mới gọi được cloud. */
-export const CLOUD_CONFIGURED = Boolean(env.VITE_FIREBASE_API_KEY && env.VITE_FIREBASE_PROJECT_ID && env.VITE_FIREBASE_APP_ID);
+export const CLOUD_CONFIGURED = API_MODE === "live";
 
 /**
- * App Firebase riêng cho Hybrid AI (tên "mimi-hybrid"), không dùng chung app mặc định của Mimi.
- * Thiếu cấu hình: dùng giá trị giữ chỗ. Chỉ chế độ ONLY_ON_DEVICE chạy được khi đó, và mọi lệnh
- * gọi cloud sẽ hỏng, nên một kết quả thành công ở chế độ này chắc chắn đến từ máy.
+ * App Firebase cho Hybrid AI.
+ * - Bản live: dùng chính app Firebase của Mimi (đã có App Check, AI Logic bắt buộc App Check cho cloud).
+ * - Bản mock / trang kiểm chứng: app riêng tên "mimi-hybrid" với giá trị giữ chỗ. Chỉ ONLY_ON_DEVICE chạy
+ *   được khi đó và mọi lệnh gọi cloud sẽ hỏng, nên một kết quả thành công chắc chắn đến từ máy.
  */
 function hybridApp(): FirebaseApp {
+  const fb = firebase();
+  if (fb) return fb.app;
   if (getApps().some((a) => a.name === APP_NAME)) return getApp(APP_NAME);
-  return initializeApp(
-    CLOUD_CONFIGURED
-      ? {
-          apiKey: env.VITE_FIREBASE_API_KEY,
-          authDomain: env.VITE_FIREBASE_AUTH_DOMAIN,
-          projectId: env.VITE_FIREBASE_PROJECT_ID,
-          appId: env.VITE_FIREBASE_APP_ID,
-        }
-      : { apiKey: "on-device-only", projectId: "on-device-only", appId: "on-device-only" },
-    APP_NAME,
-  );
+  return initializeApp({ apiKey: "on-device-only", projectId: "on-device-only", appId: "on-device-only" }, APP_NAME);
 }
 
 /** Model cloud mặc định cho phần fallback; đổi bằng VITE_HYBRID_CLOUD_MODEL. */

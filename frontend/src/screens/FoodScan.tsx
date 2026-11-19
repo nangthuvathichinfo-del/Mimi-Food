@@ -1,0 +1,433 @@
+/**
+ * #BuildHybridAI 2026 — Mimi AI Scan (S01) và Scan Food (S02–S05), theo bản thiết kế bàn giao 17/11.
+ * Scan Receipt giữ nguyên luồng cũ (/scan). Scan Food không tạo giao dịch, không trừ kho.
+ */
+import { useEffect, useRef, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import { Camera, Check, ChevronRight, Cpu, Cloud, History, ImagePlus, Loader2, Plus, Receipt, Trash2, Utensils, X } from "lucide-react";
+import { MainFrame, TopBar } from "../components/AppShell";
+import { ft } from "../i18n/food";
+import { compressReceiptImage } from "../lib/image";
+import { useAuth } from "../lib/auth";
+import { analyzeMeal, AnalysisError, manualRow, type ReviewRow, type Stage } from "../food/pipeline";
+import { prepareOnDevice } from "../food/ai/webHybridEngine";
+import { calculateNutrition, searchFoods, type CalcOut } from "../food/nutritionApi";
+import { saveMeal, thumbnail } from "../food/history";
+import { NUTRIENT_KEYS, type InferenceStep, type NutrientKey, type Nutrients } from "../food/types";
+import "../styles/food.css";
+
+// ---------------- S01 · Mimi AI Scan ----------------
+
+export function ScanChooser() {
+  const nav = useNavigate();
+  return (
+    <MainFrame nav={false}>
+      <div className="food food--sheet" role="dialog" aria-labelledby="scan-chooser-title">
+        <div className="food__sheet-head">
+          <h1 id="scan-chooser-title">{ft.chooser.title}</h1>
+          <button type="button" className="icon-btn" aria-label="Close" onClick={() => (history.length > 1 ? nav(-1) : nav("/"))}>
+            <X size={24} aria-hidden />
+          </button>
+        </div>
+        <Link to="/scan" className="food__choice">
+          <span className="food__choice-icon food__choice-icon--blue"><Receipt size={28} aria-hidden /></span>
+          <span><b>{ft.chooser.receipt}</b><small>{ft.chooser.receiptSub}</small></span>
+          <ChevronRight size={22} aria-hidden />
+        </Link>
+        <Link to="/food/scan" className="food__choice">
+          <span className="food__choice-icon food__choice-icon--orange"><Utensils size={28} aria-hidden /></span>
+          <span><b>{ft.chooser.food}</b><small>{ft.chooser.foodSub}</small></span>
+          <ChevronRight size={22} aria-hidden />
+        </Link>
+        <Link to="/food/history" className="food__link"><History size={18} aria-hidden /> {ft.chooser.history}</Link>
+      </div>
+    </MainFrame>
+  );
+}
+
+// ---------------- S02–S05 · Scan Food ----------------
+
+const MAX_BYTES = 15 * 1024 * 1024;
+const OK_TYPES = ["image/jpeg", "image/png", "image/webp", "image/heic", "image/heif"];
+
+type Phase =
+  | { k: "pick" }
+  | { k: "analyzing"; stage: Stage; error?: string; steps?: InferenceStep[] }
+  | { k: "review" }
+  | { k: "result"; calc: CalcOut; at: string };
+
+export function FoodScan() {
+  const { session } = useAuth();
+  const [photo, setPhoto] = useState<{ blob: Blob; url: string } | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [phase, setPhase] = useState<Phase>({ k: "pick" });
+  const [dish, setDish] = useState("");
+  const [rows, setRows] = useState<ReviewRow[]>([]);
+  const [steps, setSteps] = useState<InferenceStep[]>([]);
+  const [servings, setServings] = useState(1);
+  const [saved, setSaved] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const run = useRef(0); // phiên phân tích; Hủy làm phiên cũ bị bỏ qua
+
+  useEffect(() => () => { if (photo) URL.revokeObjectURL(photo.url); }, [photo]);
+
+  async function onFile(f: File | undefined) {
+    setNotice(null);
+    if (!f) return;
+    if (f.type && !OK_TYPES.includes(f.type)) return setNotice(ft.pick.badType);
+    if (f.size > MAX_BYTES) return setNotice(ft.pick.tooBig);
+    try {
+      const blob = await compressReceiptImage(f); // thu nhỏ, bỏ EXIF (vị trí GPS) ngay trên máy
+      setPhoto({ blob, url: URL.createObjectURL(blob) });
+    } catch {
+      setNotice(ft.pick.readFail);
+    }
+  }
+
+  async function analyze() {
+    if (!photo) return;
+    const id = ++run.current;
+    setSaved(false);
+    setPhase({ k: "analyzing", stage: "preparing" });
+    await prepareOnDevice(); // cử chỉ người dùng: Chrome nạp Gemini Nano nếu có
+    try {
+      const a = await analyzeMeal(photo.blob, (stage) => id === run.current && setPhase({ k: "analyzing", stage }));
+      if (id !== run.current) return;
+      setDish(a.draft.suggestedDishName);
+      setRows(a.rows);
+      setSteps(a.draft.inferenceSteps);
+      setPhase({ k: "review" });
+    } catch (e) {
+      if (id !== run.current) return;
+      setPhase({ k: "analyzing", stage: "analyzing", error: e instanceof Error ? e.message : String(e), steps: e instanceof AnalysisError ? e.steps : [] });
+    }
+  }
+
+  async function calculate(n = servings) {
+    setBusy(true);
+    setNotice(null);
+    try {
+      const lines = rows.filter((r) => r.include).map((r) => ({ name: r.displayName, grams: r.estimatedGrams, ...(r.fdc ? { fdc_id: r.fdc.fdc_id } : {}) }));
+      if (!lines.length) return setNotice(ft.review.noneIncluded);
+      const calc = await calculateNutrition(lines, n);
+      setPhase({ k: "result", calc, at: new Date().toISOString() });
+    } catch (e) {
+      setNotice(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function save() {
+    if (phase.k !== "result" || !session) return;
+    const r = phase.calc;
+    await saveMeal(session.uid, {
+      id: crypto.randomUUID(),
+      dishName: dish.trim() || "Meal",
+      thumb: photo ? await thumbnail(photo.blob) : undefined,
+      confirmedIngredients: rows.filter((x) => x.include).map((x) => ({ name: x.displayName, grams: x.estimatedGrams, fdcId: x.fdc?.fdc_id, usdaDescription: x.fdc?.description })),
+      nutritionResult: r.result,
+      sources: r.sources,
+      aiProvenance: steps,
+      nutritionSource: r.source,
+      createdAt: phase.at,
+    });
+    setSaved(true);
+  }
+
+  const reset = () => {
+    run.current++;
+    setPhase({ k: "pick" });
+  };
+
+  return (
+    <MainFrame nav={false}>
+      <TopBar title={phase.k === "review" ? ft.review.title : phase.k === "result" ? ft.result.title : ft.pick.title} variant="sub" />
+      <div className="food page">
+        {phase.k === "pick" && <Pick photo={photo?.url} notice={notice} onFile={onFile} onAnalyze={analyze} />}
+        {phase.k === "analyzing" && <Analyzing photo={photo?.url} phase={phase} onCancel={reset} onRetry={analyze} />}
+        {phase.k === "review" && (
+          <Review dish={dish} setDish={setDish} rows={rows} setRows={setRows} steps={steps} busy={busy} notice={notice} onCalc={() => calculate()} />
+        )}
+        {phase.k === "result" && (
+          <Result
+            photo={photo?.url} dish={dish} calc={phase.calc} at={phase.at} rows={rows} steps={steps} servings={servings} busy={busy} saved={saved}
+            onServings={(n) => { setServings(n); void calculate(n); }}
+            onEdit={() => setPhase({ k: "review" })} onSave={save}
+          />
+        )}
+      </div>
+    </MainFrame>
+  );
+}
+
+function Pick({ photo, notice, onFile, onAnalyze }: { photo?: string; notice: string | null; onFile: (f?: File) => void; onAnalyze: () => void }) {
+  const cam = useRef<HTMLInputElement>(null);
+  const lib = useRef<HTMLInputElement>(null);
+  return (
+    <>
+      <h2 className="food__h">{ft.pick.heading}</h2>
+      <p className="food__sub">{ft.pick.sub}</p>
+      <div className="food__preview">{photo ? <img src={photo} alt="" /> : <Camera size={48} aria-hidden />}</div>
+      {notice && <p className="food__notice" role="alert">{notice}</p>}
+      <input ref={cam} type="file" accept="image/*" capture="environment" hidden onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = ""; }} />
+      <input ref={lib} type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" hidden onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = ""; }} />
+      {photo ? (
+        <div className="food__actions">
+          <button type="button" className="btn btn--primary btn--block btn--lg" onClick={onAnalyze}>{ft.pick.analyze}</button>
+          <button type="button" className="btn btn--quiet btn--block" onClick={() => lib.current?.click()}>{ft.pick.change}</button>
+        </div>
+      ) : (
+        <div className="food__actions">
+          <button type="button" className="btn btn--primary btn--block btn--lg" onClick={() => cam.current?.click()}><Camera size={20} aria-hidden /> {ft.pick.take}</button>
+          <button type="button" className="btn btn--outline btn--block btn--lg" onClick={() => lib.current?.click()}><ImagePlus size={20} aria-hidden /> {ft.pick.gallery}</button>
+        </div>
+      )}
+      <p className="food__tip">{ft.pick.tip}</p>
+      <p className="food__privacy">{ft.pick.privacy}</p>
+    </>
+  );
+}
+
+const STAGES: Stage[] = ["preparing", "analyzing", "normalizing", "matching"];
+
+function Analyzing({ photo, phase, onCancel, onRetry }: { photo?: string; phase: Extract<Phase, { k: "analyzing" }>; onCancel: () => void; onRetry: () => void }) {
+  const at = STAGES.indexOf(phase.stage);
+  return (
+    <>
+      <div className="food__preview food__preview--small">{photo && <img src={photo} alt="" />}</div>
+      <ol className="food__stages" aria-live="polite">
+        {STAGES.map((s, i) => (
+          <li key={s} className={i < at ? "done" : i === at ? (phase.error ? "error" : "now") : ""}>
+            {i < at ? <Check size={18} aria-hidden /> : i === at && !phase.error ? <Loader2 size={18} className="spin" aria-hidden /> : <span className="dot" aria-hidden />}
+            {ft.stages[s]}
+          </li>
+        ))}
+      </ol>
+      {phase.error && (
+        <div className="food__notice" role="alert">
+          <b>{ft.analyzing.failed}</b> {phase.error}
+          {phase.steps && phase.steps.length > 0 && <StepList steps={phase.steps} />}
+        </div>
+      )}
+      <div className="food__actions">
+        {phase.error && <button type="button" className="btn btn--primary btn--block" onClick={onRetry}>{ft.analyzing.retry}</button>}
+        <button type="button" className="btn btn--quiet btn--block" onClick={onCancel}>{ft.analyzing.cancel}</button>
+      </div>
+    </>
+  );
+}
+
+function Review({ dish, setDish, rows, setRows, steps, busy, notice, onCalc }: {
+  dish: string; setDish: (s: string) => void; rows: ReviewRow[]; setRows: (f: (r: ReviewRow[]) => ReviewRow[]) => void;
+  steps: InferenceStep[]; busy: boolean; notice: string | null; onCalc: () => void;
+}) {
+  const [add, setAdd] = useState("");
+  const patch = (id: string, p: Partial<ReviewRow>) => setRows((rs) => rs.map((r) => (r.id === id ? { ...r, ...p } : r)));
+  async function research(r: ReviewRow) {
+    patch(r.id, { matchError: undefined });
+    try {
+      const out = await searchFoods(r.searchName || r.displayName, r.preparationState);
+      patch(r.id, { candidates: out.candidates, fdc: out.candidates[0], matchError: out.candidates.length ? undefined : ft.review.noMatch });
+    } catch (e) {
+      patch(r.id, { candidates: [], fdc: undefined, matchError: e instanceof Error ? e.message : String(e) });
+    }
+  }
+  return (
+    <>
+      <StepBadges steps={steps} />
+      <label className="food__field">
+        <span>{ft.review.dish}</span>
+        <input value={dish} onChange={(e) => setDish(e.target.value)} maxLength={120} />
+      </label>
+      <p className="food__tip">{ft.review.aiHint}</p>
+      <ul className="food__rows">
+        {rows.map((r) => (
+          <li key={r.id} className={r.include ? "food__row" : "food__row food__row--off"}>
+            <div className="food__row-top">
+              <input className="food__name" aria-label="Ingredient" value={r.displayName} onChange={(e) => patch(r.id, { displayName: e.target.value, searchName: e.target.value })} />
+              <label className="food__grams">
+                <input type="number" inputMode="decimal" min={0} max={5000} value={r.estimatedGrams}
+                  onChange={(e) => patch(r.id, { estimatedGrams: Math.max(0, Math.min(5000, Number(e.target.value) || 0)) })} />
+                <span>{ft.review.grams}</span>
+              </label>
+              <button type="button" className="icon-btn" aria-label={ft.review.remove} onClick={() => setRows((rs) => rs.filter((x) => x.id !== r.id))}><Trash2 size={18} aria-hidden /></button>
+            </div>
+            <div className="food__row-meta">
+              {r.needsConfirmation && (
+                <label className="food__confirm">
+                  <input type="checkbox" checked={r.include} onChange={(e) => patch(r.id, { include: e.target.checked })} /> {ft.review.pleaseConfirm}
+                </label>
+              )}
+              <span className="food__prep">{ft.review.prep[r.preparationState]}</span>
+              {typeof r.confidence === "number" && <span className="food__conf">{ft.review.confidence(Math.round(r.confidence * 100))}</span>}
+            </div>
+            {r.candidates.length > 0 ? (
+              <label className="food__usda">
+                <span>{ft.review.usda}</span>
+                <select value={r.fdc?.fdc_id ?? ""} onChange={(e) => patch(r.id, { fdc: r.candidates.find((c) => c.fdc_id === Number(e.target.value)) })}>
+                  {r.candidates.map((c) => (
+                    <option key={c.fdc_id} value={c.fdc_id}>{c.description} · {c.data_type} · FDC {c.fdc_id}</option>
+                  ))}
+                </select>
+              </label>
+            ) : (
+              <p className="food__warn">{r.matchError ?? ft.review.noMatch}</p>
+            )}
+            <button type="button" className="link15" onClick={() => research(r)}>{ft.review.search}</button>
+          </li>
+        ))}
+      </ul>
+      <form className="food__add" onSubmit={(e) => { e.preventDefault(); const n = add.trim(); if (!n) return; const row = manualRow(n); setRows((rs) => [...rs, row]); setAdd(""); void research(row); }}>
+        <input value={add} onChange={(e) => setAdd(e.target.value)} placeholder={ft.review.addPh} aria-label={ft.review.add} />
+        <button type="submit" className="btn btn--outline"><Plus size={18} aria-hidden /> {ft.review.add}</button>
+      </form>
+      {notice && <p className="food__notice" role="alert">{notice}</p>}
+      <div className="food__sticky">
+        <button type="button" className="btn btn--primary btn--block btn--lg" disabled={busy} onClick={onCalc}>{ft.review.calc}</button>
+      </div>
+    </>
+  );
+}
+
+const fmt = (v: number | undefined, unit: string) => (v === undefined ? "—" : `${unit === "kcal" ? Math.round(v) : v.toFixed(1)} ${unit}`);
+const LABEL: Record<NutrientKey, string> = { kcal: ft.result.kcal, protein_g: ft.result.protein, carbs_g: ft.result.carbs, fat_g: ft.result.fat };
+const UNIT: Record<NutrientKey, string> = { kcal: "kcal", protein_g: "g", carbs_g: "g", fat_g: "g" };
+
+function Result({ photo, dish, calc, at, rows, steps, servings, busy, saved, onServings, onEdit, onSave }: {
+  photo?: string; dish: string; calc: CalcOut; at: string; rows: ReviewRow[]; steps: InferenceStep[]; servings: number; busy: boolean; saved: boolean;
+  onServings: (n: number) => void; onEdit: () => void; onSave: () => void;
+}) {
+  const r = calc.result;
+  const per: Nutrients = r.per_serving;
+  return (
+    <>
+      <div className="food__hero">
+        {photo && <img src={photo} alt="" />}
+        <h2>{dish || "Meal"}</h2>
+      </div>
+      <label className="food__servings">
+        <span>{ft.result.servings}</span>
+        <input type="number" min={1} max={20} value={servings} disabled={busy} onChange={(e) => onServings(Math.max(1, Math.min(20, Number(e.target.value) || 1)))} />
+      </label>
+      <ul className="food__cards">
+        {NUTRIENT_KEYS.map((k) => (
+          <li key={k} className={`food__card food__card--${k}`}>
+            <b>{fmt(per[k], UNIT[k])}</b>
+            <span>{LABEL[k]}</span>
+            <small>{ft.result.per}</small>
+          </li>
+        ))}
+      </ul>
+      {r.incomplete.length > 0 && <p className="food__warn">{ft.result.incomplete}</p>}
+      <h3 className="food__h3">{ft.result.ingredients}</h3>
+      <ul className="food__ing">
+        {r.lines.map((l, i) => {
+          const row = rows.filter((x) => x.include)[i];
+          return (
+            <li key={i}>
+              <span><b>{l.name}</b> · {l.grams} g</span>
+              <small>{l.match_status === "matched" ? `${row?.fdc?.description ?? ""} · ${row?.fdc?.data_type ?? ""} · FDC ${l.fdc_id}` : ft.result.unmatched}</small>
+            </li>
+          );
+        })}
+      </ul>
+      <p className="food__disclaimer">{r.disclaimer}</p>
+      <section className="food__how" aria-labelledby="how-title">
+        <h3 id="how-title">{ft.result.how}</h3>
+        <StepList steps={steps} />
+        <p><b>{ft.result.usdaLookup}:</b> {calc.source} ({calc.sources.length} FDC)</p>
+        <p><b>{ft.result.nutrientsFrom}:</b> {r.calculation_version}</p>
+        <p><b>{ft.result.at}:</b> {new Date(at).toLocaleString()}</p>
+      </section>
+      <div className="food__sticky food__sticky--two">
+        <button type="button" className="btn btn--outline" onClick={onEdit}>{ft.result.edit}</button>
+        <button type="button" className="btn btn--primary" disabled={saved || busy} onClick={onSave}>{saved ? <><Check size={18} aria-hidden /> {ft.result.saved}</> : ft.result.save}</button>
+      </div>
+    </>
+  );
+}
+
+export function ExecBadge({ execution }: { execution: InferenceStep["execution"] }) {
+  const Icon = execution === "local" ? Cpu : execution === "cloud" ? Cloud : null;
+  return <span className={`food__exec food__exec--${execution}`}>{Icon && <Icon size={14} aria-hidden />} {ft.exec[execution]}</span>;
+}
+
+function StepBadges({ steps }: { steps: InferenceStep[] }) {
+  return (
+    <p className="food__badges">
+      {steps.filter((s) => s.status === "ok").map((s, i) => (
+        <span key={i}>{ft.task[s.task]} <ExecBadge execution={s.execution} /></span>
+      ))}
+    </p>
+  );
+}
+
+export function StepList({ steps }: { steps: InferenceStep[] }) {
+  return (
+    <ul className="food__steps">
+      {steps.map((s, i) => (
+        <li key={i}>
+          <span>{ft.task[s.task]}</span> <ExecBadge execution={s.execution} />
+          <small>{s.model} · {s.durationMs} ms · {s.status}{s.error ? ` (${s.error})` : ""}</small>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+// ---------------- S06 · Food History ----------------
+
+export function FoodHistory() {
+  const { session } = useAuth();
+  const [items, setItems] = useState<Awaited<ReturnType<typeof import("../food/history").listMeals>> | null>(null);
+  const [open, setOpen] = useState<string | null>(null);
+  useEffect(() => {
+    if (session) void import("../food/history").then((m) => m.listMeals(session.uid)).then(setItems);
+  }, [session]);
+  async function remove(id: string) {
+    if (!session) return;
+    const m = await import("../food/history");
+    await m.deleteMeal(session.uid, id);
+    setItems(await m.listMeals(session.uid));
+  }
+  return (
+    <MainFrame nav={false}>
+      <TopBar title={ft.history.title} variant="sub" />
+      <div className="food page">
+        <p className="food__tip">{ft.history.localNote}</p>
+        {items && items.length === 0 && (
+          <div className="empty">
+            <p>{ft.history.empty}</p>
+            <Link className="btn btn--primary" to="/food/scan">{ft.history.scan}</Link>
+          </div>
+        )}
+        <ul className="food__hist">
+          {items?.map((m) => (
+            <li key={m.id}>
+              <button type="button" className="food__hist-row" onClick={() => setOpen(open === m.id ? null : m.id)} aria-expanded={open === m.id}>
+                {m.thumb ? <img src={m.thumb} alt="" /> : <Utensils size={28} aria-hidden />}
+                <span>
+                  <b>{m.dishName}</b>
+                  <small>{new Date(m.createdAt).toLocaleString()} · {fmt(m.nutritionResult.per_serving.kcal, "kcal")}</small>
+                </span>
+              </button>
+              {open === m.id && (
+                <div className="food__hist-detail">
+                  <ul className="food__ing">
+                    {m.confirmedIngredients.map((i, k) => (
+                      <li key={k}><span><b>{i.name}</b> · {i.grams} g</span><small>{i.fdcId ? `${i.usdaDescription ?? ""} · FDC ${i.fdcId}` : ft.result.unmatched}</small></li>
+                    ))}
+                  </ul>
+                  <StepList steps={m.aiProvenance} />
+                  <p className="food__disclaimer">{m.nutritionResult.disclaimer}</p>
+                  <button type="button" className="btn btn--danger" onClick={() => remove(m.id)}><Trash2 size={18} aria-hidden /> {ft.history.del}</button>
+                </div>
+              )}
+            </li>
+          ))}
+        </ul>
+      </div>
+    </MainFrame>
+  );
+}

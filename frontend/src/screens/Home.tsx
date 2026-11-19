@@ -1,3 +1,4 @@
+import { ft } from "../i18n/food";
 import { t } from "../i18n";
 import { m15 } from "../i18n/m15";
 import { API_MODE } from "../lib/firebase";
@@ -75,13 +76,13 @@ export function Home({ entering = false }: { entering?: boolean }) {
           ))}
         </ul>
 
-        <Link to="/scan" className="h15__scan" aria-label={m15.home.scan}>
+        <Link to="/scan/choose" className="h15__scan" aria-label={ft.chooser.title}>
           <svg viewBox="0 0 200 200" className="h15__ring" aria-hidden="true">
             <defs>
               <path id="h15-arc" d="M 30 100 A 70 70 0 0 1 170 100" />
             </defs>
             <text>
-              <textPath href="#h15-arc" startOffset="50%" textAnchor="middle">{m15.home.scan}</textPath>
+              <textPath href="#h15-arc" startOffset="50%" textAnchor="middle">{ft.home.scan}</textPath>
             </text>
           </svg>
           <span className="h15__btn">

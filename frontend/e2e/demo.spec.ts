@@ -24,7 +24,9 @@ test("kịch bản demo: quét bill, Đồ dùng, Sổ chi tiêu, Kế hoạch",
   await signIn(page);
 
   // Cảnh 1 và 2a: quét bill, Mimi đọc ra từng món, một món hỏi lại nhóm, bấm Lưu.
-  await page.getByText("QUÉT HÓA ĐƠN").click();
+  // #BuildHybridAI (S01): nút Quét trên Trang chủ mở Mimi AI Scan, chọn Quét hóa đơn.
+  await page.getByText("QUÉT", { exact: true }).click();
+  await page.getByRole("link", { name: /^Quét hóa đơn/ }).click();
   const shot = await page.screenshot({ type: "jpeg" });
   await page.locator("input[type=file]").first().setInputFiles({ name: "bill.jpg", mimeType: "image/jpeg", buffer: shot });
   await page.getByRole("button", { name: /^Xong 1 hóa đơn/ }).click();

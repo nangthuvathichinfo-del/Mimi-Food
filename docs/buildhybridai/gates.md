@@ -51,7 +51,7 @@ Bằng chứng: file JSON báo cáo + ảnh chụp màn hình, lưu vào `docs/b
 - Test Go: JSON mẫu FDC (Foundation, SR Legacy, Branded), kJ vs kcal, thiếu chất, 404, 429, key sai.
 - Nghiệm thu: bảng 5 nguyên liệu (egg, chicken breast, avocado, broccoli, rice) có fdcId truy vết được.
 
-## Gate 4 · Scan Food P0 (S01–S05; AC01–AC04, AC06)
+## Gate 4 · Scan Food P0 (S01–S05; AC01–AC04, AC06) — CODE XONG, test bản thử qua; chờ chạy AI thật
 
 - S01: nút "Scan" trên Home mở chọn Scan Receipt / Scan Food. Scan Receipt giữ nguyên luồng cũ.
 - S02 chụp/tải ảnh (4:3, lỗi quyền, ảnh sai, quá lớn) → S03 tiến trình theo trạng thái thật →
@@ -60,7 +60,7 @@ Bằng chứng: file JSON báo cáo + ảnh chụp màn hình, lưu vào `docs/b
 - Test: e2e Playwright ở chế độ mock (AI giả có nhãn "mock", chỉ test giao diện); Scan Receipt hồi quy;
   5 món test của Liên chạy thật trên Chrome.
 
-## Gate 5 · Food History P1 (S06; AC05, AC07)
+## Gate 5 · Food History P1 (S06; AC05, AC07) — bản lưu trên máy xong; lưu Firestore theo user để sau nếu cần
 
 - Lưu sau khi xác nhận; không tạo transaction, không trừ kho; xóa được; rules theo user.
 

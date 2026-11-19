@@ -2,6 +2,26 @@
 
 Mốc code có sẵn: `1716911` (Mimi 0028). Mới nhất ở trên.
 
+## 2026-11-19 · Scan Food S01–S06 trên web (Gate 4, 5)
+
+Mới:
+- `frontend/src/food/`: hợp đồng dữ liệu theo brief (`types.ts`), lớp AI theo tác vụ (`ai/engine.ts`) với
+  ba engine: web Hybrid (Firebase AI Logic, `PREFER_ON_DEVICE` chỉ trên Google Chrome desktop, còn lại
+  `ONLY_IN_CLOUD`), giả (bản thử, luôn ghi "Demo data") và cầu nối native `window.mimiNativeAI` cho iOS/Android sau.
+  `pipeline.ts`: ảnh → AI → chuẩn hóa tên (tác vụ chữ, local khi có Nano) → tra USDA; `history.ts`: Food History trên máy.
+- `frontend/src/screens/FoodScan.tsx` + `styles/food.css` + `i18n/food.ts`: S01 Mimi AI Scan, S02 chụp/chọn ảnh,
+  S03 tiến trình theo bước thật, S04 sửa nguyên liệu/gram/bản ghi USDA ("Please confirm" cho nguyên liệu không thấy),
+  S05 kcal/protein/carbs/fat mỗi khẩu phần, FDC ID, thẻ "How Mimi analyzed this meal", S06 Food History (xem, xóa).
+- `frontend/src/api/mockNutrition.ts`: USDA giả cho bản thử, mô tả luôn có "[Demo]".
+- `frontend/e2e/food.spec.ts`: luồng S01→S06, kiểm không bao giờ hiện "On-device" ở bản thử, tính lại khi sửa gram.
+
+Chạm code cũ: `Home.tsx` (nút vòng tròn thành "SCAN" mở S01), `App.tsx` (3 route), `api/mock.ts` (1 dòng),
+`lib/localData.ts` (đăng xuất xóa Food History), `hybrid/hybridModel.ts` dùng app Firebase của Mimi khi live (App Check),
+`e2e/demo.spec.ts` (vào Quét hóa đơn qua S01), `e2e/layout.spec.ts` (thêm 3 route).
+
+Kiểm tra: `tsc -b`, `npm run build`, toàn bộ 17 test Playwright qua. Chưa chạy được AI thật: cần Chrome của người dùng (local)
+và cấu hình Firebase AI Logic trên `mimi-food-devpost` (cloud).
+
 ## 2026-11-19 · Gate 3: proxy USDA và bộ tính dinh dưỡng (backend)
 
 Mới:
