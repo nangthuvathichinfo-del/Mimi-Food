@@ -39,10 +39,15 @@ Bằng chứng: file JSON báo cáo + ảnh chụp màn hình, lưu vào `docs/b
 - Test: `ONLY_IN_CLOUD` → `IN_CLOUD`; `PREFER_ON_DEVICE` trên trình duyệt không có Nano → `IN_CLOUD`;
   trên Chrome có Nano → `ON_DEVICE`.
 - Nghiệm thu: mỗi bước suy luận ghi `{task, provider, model, execution: local|cloud, durationMs, status}`.
+  (Đã có trong code: `webHybridEngine.ts`; nguồn không rõ thì ghi `unknown`, không đoán là cloud.)
+- Cách chạy: sau khi deploy bằng `deploy/redeploy-code.sh mimi-food-devpost`, mở
+  `https://mimi-food-devpost.web.app/ai-check.html` (bản live, có App Check) và bấm bài 6 trên:
+  (a) Google Chrome có Nano, (b) Safari iPhone, (c) Edge hoặc Chrome không bật cờ. Lưu JSON vào `evidence/`.
+- Gate 3 trên bản deploy: `redeploy-code.sh` tự gắn secret `usda-fdc-api-key` nếu đã tạo.
 
-## Gate 3 · USDA proxy và bộ tính dinh dưỡng (AC04, AC07) — CODE XONG, CHỜ KHÓA USDA ĐỂ CHẠY THẬT
+## Gate 3 · USDA proxy và bộ tính dinh dưỡng (AC04, AC07) — CODE XONG, CHỜ GẮN KHÓA VÀO mimi-api ĐỂ CHẠY THẬT
 
-- Backend Go: `GET /api/nutrition/search?q=` và `GET /api/nutrition/food/{fdcId}`; key mới trong Secret
+- Backend Go: `GET /api/nutrition/search?q=` và `GET /api/nutrition/food/{fdcId}`; key trong Secret
   Manager (`usda-fdc-api-key`), gửi qua header `X-Api-Key`, không log URL; cache theo `fdcId`; giới hạn tần suất.
 - Ánh xạ theo **mã chất dinh dưỡng**: Energy kcal (1008, hoặc 2047/2048 Atwater khi 1008 vắng, ghi rõ),
   Protein (1003), Carbohydrate by difference (1005), Total lipid (1004); đơn vị phải là g / kcal.

@@ -2,6 +2,14 @@
 
 Mốc code có sẵn: `1716911` (Mimi 0028). Mới nhất ở trên.
 
+## 2026-11-19 · Mimi 2.3, khóa USDA, chuẩn bị Gate 2
+
+- "Mimi 2.3" là bản repo này đang chạy trên `mimi-food-devpost`; Mimi Food phát triển tiếp trên đó.
+- Nhóm giữ khóa USDA hiện tại cho bản demo; tài liệu bỏ bước cấp khóa mới. Khóa chỉ ở Secret Manager.
+- `deploy/redeploy-code.sh`: tự gắn `USDA_FDC_API_KEY` cho mimi-api khi có secret `usda-fdc-api-key` (chạm script cũ, thêm 1 khối).
+- `webHybridEngine.ts`: bước có `inferenceSource` không rõ ghi `unknown` thay vì `cloud`.
+- Thử gọi USDA thật từ máy làm việc của Claude: bị chặn mạng; sẽ kiểm qua mimi-api đã deploy.
+
 ## 2026-11-19 · Scan Food S01–S06 trên web (Gate 4, 5)
 
 Mới:

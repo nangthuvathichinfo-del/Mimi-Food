@@ -13,8 +13,8 @@ repo vì có thông tin đăng ký API.
 - Kiến trúc: PWA → Firebase AI Logic (local/cloud) → USDA proxy backend → bộ tính → Food History.
   Phương án A: ảnh local nếu kiểm chứng được. Phương án B: ảnh cloud, chuẩn hóa nguyên liệu local.
   Không gọi cloud là local; local không chạy thì không ghi nhãn Hybrid.
-- USDA là cơ sở dữ liệu, không phải AI. Key chỉ ở server. **Key cũ đã lộ trong ảnh chụp: phải thu hồi và
-  cấp key mới trước khi dùng.**
+- USDA là cơ sở dữ liệu, không phải AI. Key chỉ ở server. Nhóm quyết định (19/11) giữ key hiện tại cho bản
+  demo; key chỉ lưu trong Secret Manager, không đưa vào git.
 - 5 món test (khẩu phần giả định): American Breakfast; Grilled Chicken & Rice; Turkey Sandwich;
   Cheeseburger; Salmon & Roasted Vegetables. Bản bàn giao gợi ý cho "What Should I Eat Today?":
   Eggs on Toast, Chicken & Rice with Broccoli, Turkey Sandwich, Salmon with Potatoes, Oatmeal with Banana.

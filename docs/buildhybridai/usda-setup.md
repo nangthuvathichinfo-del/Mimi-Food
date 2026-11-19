@@ -2,10 +2,10 @@
 
 Khóa USDA chỉ nằm trong Secret Manager. Không dán khóa vào chat, tài liệu, GitHub, `.env` của frontend hay video.
 
-## 1. Lấy khóa mới
+## 1. Khóa
 
-Khóa cũ đã lộ trong ảnh chụp. Đăng ký khóa mới tại https://fdc.nal.usda.gov/api-key-signup
-(dùng email của nhóm). Khóa gửi về email từ `noreply@api.data.gov`.
+Dùng khóa USDA nhóm đang có (quyết định 19/11/2026: giữ khóa hiện tại cho bản demo, không cấp lại).
+Nếu cần khóa khác: https://fdc.nal.usda.gov/api-key-signup.
 
 ## 2. Lưu vào Secret Manager (Cloud Shell)
 

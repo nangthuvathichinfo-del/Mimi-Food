@@ -49,5 +49,5 @@ Ngày: 2026-11-19 · Mốc code: `1716911` (Mimi 0028)
 | Máy người dùng không đủ phần cứng / dung lượng | Cloud fallback; ghi rõ nguồn suy luận trên giao diện |
 | Ảnh trên máy chỉ nhận JPEG/PNG, giới hạn ~9216 token | `imagePart()` chuyển sang JPEG, thu nhỏ cạnh dài 1024px |
 | App Check bắt buộc cho AI Logic cloud | Dùng reCAPTCHA Enterprise sẵn có; dev dùng debug token |
-| Khóa USDA FDC không được lộ; key cũ đã lộ trong ảnh chụp | Thu hồi, cấp key mới; gọi qua backend Go (route mới), khóa trong Secret Manager |
+| Khóa USDA FDC chỉ ở server | Gọi qua backend Go (route mới), khóa trong Secret Manager. Nhóm giữ khóa hiện tại cho bản demo (19/11) |
 | Không làm hỏng demo `mimi-1-5` | Chỉ deploy lên `mimi-food-devpost` |

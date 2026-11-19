@@ -87,12 +87,12 @@ export async function prepareOnDevice(onProgress?: (p: number) => void): Promise
 }
 
 function step(task: InferenceStep["task"], r: HybridResult | null, ms: number, err?: unknown): InferenceStep {
-  const execution = r?.source === "ON_DEVICE" ? "local" : "cloud";
+  const execution = r?.source === "ON_DEVICE" ? "local" : r?.source === "IN_CLOUD" ? "cloud" : "unknown";
   return {
     task,
     provider: PROVIDER,
-    model: r ? (r.source === "ON_DEVICE" ? NANO : CLOUD_MODEL) : mode() === InferenceMode.ONLY_IN_CLOUD ? CLOUD_MODEL : `${NANO} / ${CLOUD_MODEL}`,
-    execution: r ? execution : "unknown",
+    model: r?.source === "ON_DEVICE" ? NANO : r?.source === "IN_CLOUD" ? CLOUD_MODEL : mode() === InferenceMode.ONLY_IN_CLOUD ? CLOUD_MODEL : `${NANO} / ${CLOUD_MODEL}`,
+    execution,
     durationMs: ms,
     status: err ? "error" : "ok",
     ...(err ? { error: err instanceof Error ? err.message : String(err) } : {}),
