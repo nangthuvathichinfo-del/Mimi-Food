@@ -31,7 +31,7 @@ const en = {
     noneIncluded: "Include at least one ingredient.",
   },
   result: {
-    title: "Food Scan Result", per: "per serving", servings: "Servings", kcal: "Calories", protein: "Protein", carbs: "Carbs", fat: "Fat",
+    title: "Food Scan Result", estimated: "Estimated Nutrition", per: "per serving", servings: "Servings", kcal: "Calories", protein: "Protein", carbs: "Carbs", fat: "Fat",
     ingredients: "Ingredients", edit: "Edit ingredients", save: "Save Meal", saved: "Saved to Food History",
     incomplete: "Some USDA values are missing, so these totals are lower bounds.",
     how: "How Mimi analyzed this meal", usdaLookup: "USDA lookup", nutrientsFrom: "Nutrition values", at: "Analyzed",
@@ -72,7 +72,7 @@ const vi: typeof en = {
     noneIncluded: "Chọn ít nhất một nguyên liệu.",
   },
   result: {
-    title: "Kết quả", per: "mỗi khẩu phần", servings: "Số khẩu phần", kcal: "Năng lượng", protein: "Đạm", carbs: "Tinh bột", fat: "Chất béo",
+    title: "Kết quả", estimated: "Dinh dưỡng ước tính", per: "mỗi khẩu phần", servings: "Số khẩu phần", kcal: "Năng lượng", protein: "Đạm", carbs: "Tinh bột", fat: "Chất béo",
     ingredients: "Nguyên liệu", edit: "Sửa nguyên liệu", save: "Lưu bữa ăn", saved: "Đã lưu vào Lịch sử món ăn",
     incomplete: "USDA thiếu một vài số liệu, nên tổng này là mức tối thiểu.",
     how: "Mimi đã phân tích bữa này thế nào", usdaLookup: "Tra USDA", nutrientsFrom: "Số liệu dinh dưỡng", at: "Thời điểm",

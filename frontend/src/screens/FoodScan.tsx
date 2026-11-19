@@ -310,6 +310,7 @@ function Result({ photo, dish, calc, at, rows, steps, servings, busy, saved, onS
         <span>{ft.result.servings}</span>
         <input type="number" min={1} max={20} value={servings} disabled={busy} onChange={(e) => onServings(Math.max(1, Math.min(20, Number(e.target.value) || 1)))} />
       </label>
+      <h3 className="food__h3">{ft.result.estimated}</h3>
       <ul className="food__cards">
         {NUTRIENT_KEYS.map((k) => (
           <li key={k} className={`food__card food__card--${k}`}>

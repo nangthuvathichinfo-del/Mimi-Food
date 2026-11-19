@@ -8,6 +8,7 @@ Mốc code có sẵn: `1716911` (Mimi 0028). Mới nhất ở trên.
 - Nhóm giữ khóa USDA hiện tại cho bản demo; tài liệu bỏ bước cấp khóa mới. Khóa chỉ ở Secret Manager.
 - `deploy/redeploy-code.sh`: tự gắn `USDA_FDC_API_KEY` cho mimi-api khi có secret `usda-fdc-api-key` (chạm script cũ, thêm 1 khối).
 - `webHybridEngine.ts`: bước có `inferenceSource` không rõ ghi `unknown` thay vì `cloud`.
+- S05 thêm tiêu đề "Estimated Nutrition" (theo bản thiết kế); thêm `ra-soat-tai-lieu.md`.
 - Thử gọi USDA thật từ máy làm việc của Claude: bị chặn mạng; sẽ kiểm qua mimi-api đã deploy.
 
 ## 2026-11-19 · Scan Food S01–S06 trên web (Gate 4, 5)
@@ -49,6 +50,7 @@ Test dùng JSON tự dựng theo cấu trúc FDC; chưa gọi USDA thật vì ch
 
 ## 2026-11-19 · Chỉnh gate theo tài liệu bàn giao
 
+- `docs/buildhybridai/ra-soat-tai-lieu.md`: rà soát 2 tài liệu so với bản đang làm (19/11 chiều).
 - `docs/buildhybridai/gates.md` viết lại theo S01–S07 và AC01–AC07; thêm `brief-tom-tat.md`.
 - Gate 1: bài 4 thành tác vụ chuẩn hóa nguyên liệu (tên USDA, raw/cooked) dùng cho phương án B.
 
