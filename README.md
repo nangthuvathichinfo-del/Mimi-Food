@@ -5,7 +5,8 @@ and how much they spend. Snap a receipt and Mimi reads it; plan the next shoppin
 compares prices; pay online with PayPal and the order lands back in the family's spending book.
 
 - **Live demo:** https://mimi-1-5.web.app/ (sandbox mode, no real money)
-- **Version submitted:** 2.2
+- **Version submitted:** 2.2 (contest build, https://mimi-1-5.web.app)
+- **Current test build:** 2.3 on https://mimi-food-devpost.web.app (see [docs/deploy/mimi-food-devpost.md](docs/deploy/mimi-food-devpost.md))
 - **License:** MIT (see [LICENSE](LICENSE))
 - **Team:** SMARTLIFE LAB
 

@@ -5,6 +5,17 @@ Mới nhất ở trên cùng.
 
 ---
 
+## 2026-11-19 · Mimi 2.3 chạy thử trên project mới `mimi-food-devpost`
+
+Code là bản Mimi 0028 trên `main` (`1716911`), không đổi code. Dựng project Google Cloud / Firebase mới
+`mimi-food-devpost` (Blaze qua credit dùng thử) để chạy thử, giữ nguyên demo `mimi-1-5` (Mimi 2.2).
+Bản này gọi là **Mimi 2.3**, là nền để nâng lên Mimi Food.
+
+- Các bước dựng, lệnh deploy, vướng mắc và cách gỡ: `docs/deploy/mimi-food-devpost.md`.
+- Deploy: `PAYPAL_MODE=fake BRAINTREE_MODE=fake bash deploy/cloudshell-setup.sh mimi-food-devpost`.
+
+---
+
 ## 2026-11-04 · Trả bằng thẻ qua Braintree, cạnh nút PayPal
 
 Nhánh `feat/braintree` (dựa trên `feat/nen-mua-online`). Màn Mua online có thêm nút "Trả bằng thẻ" ngay dưới nút PayPal.
