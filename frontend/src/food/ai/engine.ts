@@ -8,10 +8,18 @@
 import type { DraftIngredient, InferenceStep } from "../types";
 import { API_MODE } from "../../lib/firebase";
 
-export type MealAnalysis = { dishName: string; ingredients: Omit<DraftIngredient, "id">[] };
+export type MealAnalysis = {
+  dishName: string;
+  ingredients: Omit<DraftIngredient, "id">[];
+  // FoodResult v1 (foodResult.ts): có khi engine dùng hợp đồng chung Nano/Cloud.
+  alternatives?: string[];
+  portionSize?: "small" | "medium" | "large";
+  needsConfirmation?: boolean;
+};
 export type Normalized = { searchName: string; preparationState: DraftIngredient["preparationState"] }[];
 
-export type StepResult<T> = { value: T; step: InferenceStep };
+/** `earlierSteps`: các lần gọi trước lần dùng kết quả (ví dụ Nano không chắc rồi Cloud), để S05 hiện đủ. */
+export type StepResult<T> = { value: T; step: InferenceStep; earlierSteps?: InferenceStep[] };
 
 export interface FoodAIEngine {
   readonly name: string;

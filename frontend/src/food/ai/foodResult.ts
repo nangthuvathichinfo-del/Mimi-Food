@@ -1,0 +1,138 @@
+/**
+ * FoodResult v1 + prompt food-v1 — hợp đồng CHUNG cho Gemini Nano và Gemini Cloud, trên web và Android
+ * (roadmap 22/11, Stage 2). Bản Android: android/app/src/main/java/app/mimi/food/ai/{FoodResult,Prompts,WebContract}.kt.
+ * Đổi ở đây thì đổi cả bên đó, và tăng FOOD_PROMPT_VERSION.
+ *
+ * Model chỉ nhìn ảnh: tên món, món thay thế, nguyên liệu nhìn thấy, khẩu phần, có cần xác nhận không.
+ * Gram là ước tính của CODE từ portionSize (người dùng sửa ở S04); dinh dưỡng do USDA + code tính.
+ */
+import type { MealAnalysis } from "./engine";
+
+export type PortionSize = "small" | "medium" | "large";
+
+export type FoodResult = {
+  isFood: boolean;
+  dishName: string; // "UNKNOWN" khi không nhận ra
+  alternatives: string[];
+  visibleIngredients: string[];
+  portionSize: PortionSize;
+  needsConfirmation: boolean;
+};
+
+export const UNKNOWN = "UNKNOWN";
+export const FOOD_PROMPT_VERSION = "food-v1";
+
+export const FOOD_PROMPT = [
+  "Analyze the main food dish in the image.",
+  "Identify:",
+  "- the most likely dish, as a short common English name;",
+  "- up to 3 plausible alternatives only if you are uncertain;",
+  "- visible ingredients only;",
+  "- the estimated portion category for one serving: small, medium or large;",
+  "- whether the user should confirm the result.",
+  "If the image is not food, set isFood to false and dishName to UNKNOWN.",
+  "If you cannot identify the dish, set dishName to UNKNOWN and needsConfirmation to true.",
+  "If the photo is blurry, dark or shows several dishes, set needsConfirmation to true.",
+  "Do not invent hidden ingredients. Do not estimate calories or nutrition.",
+  "Return the provided structured schema only.",
+].join("\n");
+
+/** JSON Schema dùng cho cả Prompt API (responseConstraint) và Gemini Cloud (responseJsonSchema). */
+export const FOOD_RESULT_SCHEMA = {
+  type: "object",
+  properties: {
+    isFood: { type: "boolean", description: "True if the main subject of the photo is food or a drink" },
+    dishName: { type: "string", description: "Most likely dish name in short common English, or UNKNOWN" },
+    alternatives: { type: "array", items: { type: "string" }, maxItems: 3, description: "Other plausible dish names when uncertain" },
+    visibleIngredients: { type: "array", items: { type: "string" }, maxItems: 8, description: "Ingredients clearly visible, short generic English names" },
+    portionSize: { type: "string", enum: ["small", "medium", "large"], description: "Estimated portion for one serving" },
+    needsConfirmation: { type: "boolean", description: "True if the user should confirm or correct the dish" },
+  },
+  required: ["isFood", "dishName", "alternatives", "visibleIngredients", "portionSize", "needsConfirmation"],
+};
+
+const clean = (v: unknown, max: number) => (typeof v === "string" ? v.trim().replace(/\s+/g, " ").slice(0, max) : "");
+const strings = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
+
+/** Đọc + làm sạch JSON của model (giống FoodResult.sanitized() bên Android). */
+export function parseFoodResult(j: unknown): FoodResult {
+  const o = (j ?? {}) as Record<string, unknown>;
+  const name = clean(o.dishName, 80) || UNKNOWN;
+  const isUnknown = name.toUpperCase() === UNKNOWN;
+  const dishName = isUnknown ? UNKNOWN : name;
+  const seen = new Set<string>();
+  const alternatives = strings(o.alternatives)
+    .map((a) => clean(a, 80))
+    .filter((a) => a && a.toLowerCase() !== dishName.toLowerCase() && a.toUpperCase() !== UNKNOWN && !seen.has(a.toLowerCase()) && seen.add(a.toLowerCase()))
+    .slice(0, 3);
+  const visibleIngredients = [...new Set(strings(o.visibleIngredients).map((i) => clean(i, 40).toLowerCase()).filter(Boolean))].slice(0, 8);
+  const portionSize: PortionSize = o.portionSize === "small" || o.portionSize === "large" ? o.portionSize : "medium";
+  return {
+    isFood: o.isFood !== false,
+    dishName,
+    alternatives,
+    visibleIngredients,
+    portionSize,
+    needsConfirmation: o.needsConfirmation === true || isUnknown,
+  };
+}
+
+export type QualityReason = "NOT_FOOD" | "UNKNOWN_DISH" | "NEEDS_CONFIRMATION";
+
+/** Mimi Quality Fallback (Stage 7): kết quả on-device chưa đủ tốt thì hỏi Cloud. Không dùng "confidence" tự sinh. */
+export function qualityReason(r: FoodResult): QualityReason | null {
+  if (!r.isFood) return "NOT_FOOD";
+  if (r.dishName === UNKNOWN) return "UNKNOWN_DISH";
+  if (r.needsConfirmation) return "NEEDS_CONFIRMATION";
+  return null;
+}
+
+export const PORTION_GRAMS: Record<PortionSize, number> = { small: 250, medium: 400, large: 600 };
+
+/**
+ * Gram một suất VỪA (medium) của nguyên liệu hay gặp; small ×0.7, large ×1.4. Chỉ là điểm khởi đầu
+ * để người dùng sửa ở S04 — tốt hơn chia đều (rau xà lách không nặng bằng cơm). Không khớp thì chia phần còn lại.
+ */
+const TYPICAL_GRAMS: [RegExp, number][] = [
+  [/\b(rice|pasta|spaghetti|noodle|quinoa|mashed potato|fries|french fries|potato)/, 150],
+  [/\b(chicken|beef|steak|pork|turkey|salmon|fish|tuna|shrimp|tofu|lamb|meatball|patty|sausage)/, 120],
+  [/\b(bacon|ham)/, 30],
+  [/\b(egg)/, 50],
+  [/\b(bread|toast|bun|tortilla|bagel|pancake|waffle|biscuit|muffin)/, 60],
+  [/\b(cheese)/, 30],
+  [/\b(lettuce|spinach|arugula|greens|kale|cabbage)/, 30],
+  [/\b(tomato|cucumber|onion|pepper|carrot|broccoli|corn|peas|beans|mushroom|zucchini|avocado|vegetable)/, 60],
+  [/\b(sauce|dressing|gravy|ketchup|mayo|mayonnaise|salsa|syrup|butter|oil)/, 15],
+  [/\b(fruit|apple|banana|berries|strawberr|blueberr|orange|grape)/, 80],
+];
+const SCALE: Record<PortionSize, number> = { small: 0.7, medium: 1, large: 1.4 };
+
+export function estimateGrams(ingredients: string[], portion: PortionSize): number[] {
+  const known = ingredients.map((n) => TYPICAL_GRAMS.find(([re]) => re.test(n.toLowerCase()))?.[1]);
+  const knownTotal = known.reduce<number>((a, g) => a + (g ?? 0), 0) * SCALE[portion];
+  const unknown = known.filter((g) => g === undefined).length;
+  const rest = Math.max(unknown * 40, PORTION_GRAMS[portion] - knownTotal);
+  return known.map((g) => Math.round(Math.min(400, Math.max(10, g !== undefined ? g * SCALE[portion] : rest / unknown))));
+}
+
+/** FoodResult → MealAnalysis của luồng S03–S05. null = không dùng được (không phải đồ ăn / UNKNOWN / không có nguyên liệu). */
+export function toMealAnalysis(r: FoodResult): MealAnalysis | null {
+  if (!r.isFood || r.dishName === UNKNOWN || r.visibleIngredients.length === 0) return null;
+  const grams = estimateGrams(r.visibleIngredients, r.portionSize);
+  return {
+    dishName: r.dishName,
+    ingredients: r.visibleIngredients.map((name, i) => ({
+      displayName: name, searchName: name, estimatedGrams: grams[i], preparationState: "unknown" as const, visibleInImage: true, needsConfirmation: false,
+    })),
+    alternatives: r.alternatives,
+    portionSize: r.portionSize,
+    needsConfirmation: r.needsConfirmation,
+  };
+}
+
+export function failureMessage(r: FoodResult): string {
+  if (!r.isFood) return "This doesn't look like a meal. Try another photo or enter the food manually.";
+  if (r.dishName === UNKNOWN)
+    return "We couldn't confidently identify this meal." + (r.alternatives.length ? ` It might be: ${r.alternatives.join(", ")}.` : "");
+  return "No ingredients recognized in this photo.";
+}

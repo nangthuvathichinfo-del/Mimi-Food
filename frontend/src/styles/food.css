@@ -82,3 +82,9 @@
 .food__hist-row span { display: flex; flex-direction: column; }
 .food__hist-row small { color: var(--ink-soft); font-size: var(--fs-xs); }
 .food__hist-detail { padding: var(--s3); display: flex; flex-direction: column; gap: var(--s2); }
+
+/* FoodResult v1: món thay thế khi AI chưa chắc (S04) */
+.food__alts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 4px 0 12px; }
+.food__alts > span { font-size: 14px; color: var(--ink-2, #56618a); }
+.food__alts .chip { min-height: 36px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--line, #cfe0ff); background: #fff; color: inherit; font: inherit; cursor: pointer; }
+.food__alts .chip--on { border-color: var(--blue, #2a5bd7); background: color-mix(in srgb, var(--blue, #2a5bd7) 12%, #fff); font-weight: 600; }

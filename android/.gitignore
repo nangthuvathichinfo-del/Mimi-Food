@@ -1,0 +1,11 @@
+.gradle/
+build/
+local.properties
+.idea/
+*.iml
+captures/
+.externalNativeBuild/
+.cxx/
+# Cấu hình Firebase của project mimi-food-devpost: tải từ Firebase console, không commit.
+app/google-services.json
+app/src/main/assets/mimi/

@@ -64,6 +64,7 @@ export function FoodScan() {
   const [dish, setDish] = useState("");
   const [rows, setRows] = useState<ReviewRow[]>([]);
   const [steps, setSteps] = useState<InferenceStep[]>([]);
+  const [alts, setAlts] = useState<{ list: string[]; confirm: boolean }>({ list: [], confirm: false });
   const [servings, setServings] = useState(1);
   const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -96,6 +97,7 @@ export function FoodScan() {
       setDish(a.draft.suggestedDishName);
       setRows(a.rows);
       setSteps(a.draft.inferenceSteps);
+      setAlts({ list: a.alternatives, confirm: a.needsConfirmation });
       setPhase({ k: "review" });
     } catch (e) {
       if (id !== run.current) return;
@@ -147,7 +149,7 @@ export function FoodScan() {
         {phase.k === "pick" && <Pick photo={photo?.url} notice={notice} onFile={onFile} onAnalyze={analyze} />}
         {phase.k === "analyzing" && <Analyzing photo={photo?.url} phase={phase} onCancel={reset} onRetry={analyze} />}
         {phase.k === "review" && (
-          <Review dish={dish} setDish={setDish} rows={rows} setRows={setRows} steps={steps} busy={busy} notice={notice} onCalc={() => calculate()} />
+          <Review dish={dish} setDish={setDish} alts={alts} rows={rows} setRows={setRows} steps={steps} busy={busy} notice={notice} onCalc={() => calculate()} />
         )}
         {phase.k === "result" && (
           <Result
@@ -218,8 +220,8 @@ function Analyzing({ photo, phase, onCancel, onRetry }: { photo?: string; phase:
   );
 }
 
-function Review({ dish, setDish, rows, setRows, steps, busy, notice, onCalc }: {
-  dish: string; setDish: (s: string) => void; rows: ReviewRow[]; setRows: (f: (r: ReviewRow[]) => ReviewRow[]) => void;
+function Review({ dish, setDish, alts, rows, setRows, steps, busy, notice, onCalc }: {
+  dish: string; setDish: (s: string) => void; alts: { list: string[]; confirm: boolean }; rows: ReviewRow[]; setRows: (f: (r: ReviewRow[]) => ReviewRow[]) => void;
   steps: InferenceStep[]; busy: boolean; notice: string | null; onCalc: () => void;
 }) {
   const [add, setAdd] = useState("");
@@ -240,6 +242,15 @@ function Review({ dish, setDish, rows, setRows, steps, busy, notice, onCalc }: {
         <span>{ft.review.dish}</span>
         <input value={dish} onChange={(e) => setDish(e.target.value)} maxLength={120} />
       </label>
+      {alts.confirm && <p className="food__warn" role="status">{ft.review.confirmDish}</p>}
+      {alts.list.length > 0 && (
+        <div className="food__alts" role="group" aria-label={ft.review.alternatives}>
+          <span>{ft.review.alternatives}</span>
+          {alts.list.map((a) => (
+            <button key={a} type="button" className={a === dish ? "chip chip--on" : "chip"} aria-pressed={a === dish} onClick={() => setDish(a)}>{a}</button>
+          ))}
+        </div>
+      )}
       <p className="food__tip">{ft.review.aiHint}</p>
       <ul className="food__rows">
         {rows.map((r) => (
