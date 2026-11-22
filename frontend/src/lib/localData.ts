@@ -29,8 +29,16 @@ export function clearLocalUserData() {
  * hàng đợi ghi chưa gửi và các khóa localStorage ở trên. */
 export async function wipeDeviceData() {
   queryClient.clear();
+  let owner: string | null = null;
+  try {
+    owner = localStorage.getItem(OWNER_KEY);
+  } catch {
+    // bỏ qua
+  }
   clearLocalUserData();
-  await Promise.all([queryPersister.removeClient(), clearQueue()]);
+  // #BuildHybridAI: Food History lưu trên máy theo tài khoản, đăng xuất thì xóa.
+  const food = owner ? import("../food/history").then((m) => m.clearMeals(owner)) : Promise.resolve();
+  await Promise.all([queryPersister.removeClient(), clearQueue(), food]);
 }
 
 /**

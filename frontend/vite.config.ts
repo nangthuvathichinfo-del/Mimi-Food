@@ -55,5 +55,10 @@ export default defineConfig({
     // Khi chạy backend Go ở máy: go run ./cmd/mimi serve-api (cổng 8080)
     proxy: { "/api": "http://localhost:8080" },
   },
-  build: { target: "es2022", sourcemap: true },
+  build: {
+    target: "es2022",
+    sourcemap: true,
+    // #BuildHybridAI: trang kiểm chứng Gemini Nano (Gate 1) build cùng app, phục vụ ở /ai-check.
+    rolldownOptions: { input: { main: "index.html", aicheck: "ai-check.html" } },
+  },
 });

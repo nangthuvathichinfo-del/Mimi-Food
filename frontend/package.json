@@ -10,7 +10,8 @@
     "preview": "vite preview",
     "typecheck": "tsc -b",
     "gen:api": "openapi-typescript ../backend/api/openapi.yaml -o src/api/schema.d.ts",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "build:gate1": "vite build -c vite.gate1.config.ts && node scripts/inline-gate1.mjs"
   },
   "dependencies": {
     "@fontsource/be-vietnam-pro": "^5.3.0",

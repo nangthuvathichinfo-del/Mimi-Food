@@ -1,0 +1,59 @@
+import { expect, test } from "@playwright/test";
+
+// #BuildHybridAI: Mimi AI Scan → Scan Food → Review → Result → Food History, trên bản thử.
+// Bản thử dùng AI giả và USDA giả: giao diện phải ghi "Dữ liệu mẫu", không bao giờ ghi "Trên máy".
+test("Scan Food: chọn luồng, sửa nguyên liệu, tính dinh dưỡng, lưu và xóa", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.goto("/?ui=vi");
+  await page.locator("input[type=email]").fill("lan@gmail.com");
+  await page.locator("input").nth(1).fill("Lan");
+  await page.getByRole("button", { name: "Nhận link đăng nhập" }).click();
+  await page.getByText("Mở link (bản thử)").click();
+  await expect(page.getByText("Chào Lan!")).toBeVisible();
+
+  // S01
+  await page.getByText("QUÉT", { exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Mimi AI Scan" })).toBeVisible();
+  await expect(page.getByRole("link", { name: /^Quét hóa đơn/ })).toBeVisible();
+  await page.getByRole("link", { name: /^Quét món ăn/ }).click();
+
+  // S02: ảnh sai loại bị từ chối rõ ràng
+  const lib = page.locator("input[type=file]").nth(1);
+  await lib.setInputFiles({ name: "a.txt", mimeType: "text/plain", buffer: Buffer.from("x") });
+  await expect(page.getByRole("alert")).toContainText("không phải ảnh");
+  const shot = await page.screenshot({ type: "jpeg" });
+  await lib.setInputFiles({ name: "meal.jpg", mimeType: "image/jpeg", buffer: shot });
+  await page.getByRole("button", { name: "Phân tích món" }).click();
+
+  // S04
+  await expect(page.getByRole("heading", { name: "Xem lại nguyên liệu" })).toBeVisible();
+  await expect(page.getByText("Trên máy")).toHaveCount(0);
+  await expect(page.locator(".food__exec--mock").first()).toBeVisible();
+  const butter = page.locator(".food__row").filter({ has: page.locator('input[value="Butter"]') });
+  await expect(butter.getByText("Xác nhận giúp")).toBeVisible();
+  await expect(butter.locator("input[type=checkbox]")).not.toBeChecked();
+  await page.getByRole("button", { name: "Tính dinh dưỡng" }).click();
+
+  // S05: trứng 100 g + bacon 30 g + bánh mì 60 g (bơ chưa xác nhận nên không tính), số liệu mẫu
+  await expect(page.getByRole("heading", { name: "American Breakfast" })).toBeVisible();
+  await expect(page.locator(".food__card--kcal b")).toHaveText("486 kcal");
+  await expect(page.getByText("Mimi đã phân tích bữa này thế nào")).toBeVisible();
+
+  // Sửa gram thì tính lại (AC03): bánh mì 60 → 30 g
+  await page.getByRole("button", { name: "Sửa nguyên liệu" }).click();
+  const toast = page.locator(".food__row").filter({ has: page.locator('input[value="Toast"]') });
+  await toast.locator('input[type="number"]').fill("30");
+  await page.getByRole("button", { name: "Tính dinh dưỡng" }).click();
+  await expect(page.locator(".food__card--kcal b")).toHaveText("399 kcal");
+
+  // Lưu (AC05) rồi xóa
+  await page.getByRole("button", { name: "Lưu bữa ăn" }).click();
+  await expect(page.getByRole("button", { name: /Đã lưu/ })).toBeVisible();
+  await page.goto("/food/history?ui=vi");
+  await expect(page.getByText("American Breakfast")).toBeVisible();
+  await page.getByText("American Breakfast").click();
+  await page.getByRole("button", { name: "Xóa" }).click();
+  await expect(page.getByText("Chưa lưu bữa nào.")).toBeVisible();
+  expect(errors).toEqual([]);
+});

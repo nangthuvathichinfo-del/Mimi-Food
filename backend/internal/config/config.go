@@ -38,6 +38,8 @@ type Config struct {
 
 	// Channel3: nguồn giá đồ dùng nhà, thuốc, đồ trẻ em ở Mỹ (secret channel3-api-key). Rỗng: tắt.
 	Channel3Key string
+	// USDA FoodData Central (#BuildHybridAI, secret usda-fdc-api-key). Rỗng: tắt route /nutrition.
+	USDAKey string
 	// Trần lượt search Channel3 mỗi ngày, dùng chung mọi nơi gọi (CHANNEL3_DAILY_LIMIT, mặc định
 	// 300; 0 là không giới hạn). Chốt 14/11 để không tiêu nhanh số lượt đã mua.
 	Channel3DailyLimit int
@@ -99,6 +101,7 @@ func Load() (Config, error) {
 		BraintreePrivateKey: strings.TrimSpace(os.Getenv("BRAINTREE_PRIVATE_KEY")),
 		BraintreeMerchantAc: strings.TrimSpace(os.Getenv("BRAINTREE_MERCHANT_ACCOUNT_ID")),
 		Channel3Key:         strings.TrimSpace(os.Getenv("CHANNEL3_API_KEY")),
+		USDAKey:             strings.TrimSpace(os.Getenv("USDA_FDC_API_KEY")),
 	}
 	var errs []error
 	if c.ProjectID == "" {

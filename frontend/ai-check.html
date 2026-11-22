@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Mimi Gate 1 · Gemini Nano on-device</title>
+    <style>
+      body { font: 15px/1.5 system-ui, sans-serif; max-width: 860px; margin: 0 auto; padding: 16px; background: #fff; color: #1d1d1f; }
+      h1 { font-size: 22px; margin: 0 0 4px; }
+      ol { padding-left: 20px; }
+      button { font: inherit; padding: 8px 14px; margin: 4px 6px 4px 0; border-radius: 8px; border: 1px solid #999; background: #f4f4f6; cursor: pointer; }
+      button:disabled { opacity: .5; }
+      .row { border-left: 4px solid #999; padding: 6px 10px; margin: 8px 0; background: #fafafa; }
+      .row.pass { border-color: #1a7f37; } .row.fail { border-color: #cf222e; } .row.skip { border-color: #bf8700; }
+      pre { white-space: pre-wrap; word-break: break-word; margin: 4px 0 0; font-size: 13px; }
+      textarea { width: 100%; height: 220px; font: 12px monospace; }
+      .verdict { font-weight: 600; padding: 10px; margin: 12px 0; background: #fff4e5; }
+      .verdict.pass { background: #e6f4ea; }
+      progress { width: 200px; vertical-align: middle; }
+    </style>
+  </head>
+  <body>
+    <h1>Mimi Food Intelligence · Gate 1</h1>
+    <p>Kiểm chứng Gemini Nano chạy trên máy qua Firebase AI Logic (Hybrid Inference). Các bài 2 đến 5 chạy ở chế độ <code>ONLY_ON_DEVICE</code>: không có cloud để rơi về, nên PASS nghĩa là máy tự trả lời.</p>
+    <ol>
+      <li><button id="btn-env">1. Kiểm tra môi trường</button></li>
+      <li><button id="btn-dl">2. Tải / khởi động Gemini Nano</button> <progress id="dl" max="1" value="0"></progress></li>
+      <li><button id="btn-text">3. Thử trả lời chữ</button></li>
+      <li><button id="btn-json">4. Thử chuẩn hóa nguyên liệu (JSON)</button></li>
+      <li><input type="file" id="photo" accept="image/jpeg,image/png" /> <button id="btn-image">5. Thử ảnh món ăn</button></li>
+      <li><button id="btn-cloud">6. Thử cloud (tùy chọn)</button></li>
+    </ol>
+    <p><b>Thử mất mạng:</b> sau khi bài 3 PASS, mở DevTools → Network → chọn <i>Offline</i> (hoặc tắt Wi-Fi), rồi bấm lại bài 3 và 4. Vẫn PASS với <code>navigator_onLine: false</code> là bằng chứng chạy trên máy.</p>
+    <div id="verdict" class="verdict"></div>
+    <div id="results"></div>
+    <h2>Báo cáo (gửi lại cho Claude)</h2>
+    <button id="btn-copy">Sao chép JSON</button> <button id="btn-save">Tải file JSON</button>
+    <textarea id="report" readonly></textarea>
+    <script type="module" src="/src/hybrid/gate1.ts"></script>
+  </body>
+</html>

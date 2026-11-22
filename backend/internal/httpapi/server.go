@@ -191,6 +191,7 @@ type Deps struct {
 	FX           FXHistory // nil: không có GET /fx/rates (app chỉ hiện VND)
 	Accounts     Accounts  // nil: DELETE /me trả 501
 	Assistant    Assistant // nil: không có POST /ai/turn (ẩn Hỏi Mimi)
+	Nutrition    Nutrition // nil: không có route /nutrition (chưa có khóa USDA)
 	SignIn       SignInChecker
 	Ready        ReadinessChecker
 	Metrics      Metrics // nil: không ghi metric
@@ -220,6 +221,7 @@ type Server struct {
 	history      History
 	fx           FXHistory
 	assistant    Assistant
+	nutrition    Nutrition
 	ready        ReadinessChecker
 	metrics      Metrics
 	limiter      *windowLimiter
@@ -251,7 +253,7 @@ func New(d Deps, opts ...Option) (*Server, error) {
 		log: d.Log, tokens: d.Tokens, accounts: d.Accounts, signIn: d.SignIn, appCheck: d.AppCheck, principals: d.Principals,
 		profiles: d.Profiles, receipts: d.Receipts, items: d.Items, ready: d.Ready, metrics: d.Metrics,
 		home: d.Home, spending: d.Spending, settings: d.Settings, plan: d.Plan, notes: d.Notes, orders: d.Orders,
-		recurring: d.Recurring, households: d.Households, pricing: d.Pricing, market: d.Market, priceRefresh: d.PriceRefresh, history: d.History, fx: d.FX, assistant: d.Assistant,
+		recurring: d.Recurring, households: d.Households, pricing: d.Pricing, market: d.Market, priceRefresh: d.PriceRefresh, history: d.History, fx: d.FX, assistant: d.Assistant, nutrition: d.Nutrition,
 		limiter: newWindowLimiter(60), readTimeout: 55 * time.Second, defaultTimeout: 10 * time.Second,
 	}
 	if s.metrics == nil {
@@ -378,6 +380,13 @@ func (s *Server) Handler() http.Handler {
 
 	if s.assistant != nil {
 		private("POST /ai/turn", s.readTimeout, s.aiTurn)
+	}
+
+	// #BuildHybridAI: proxy USDA FoodData Central và bộ tính dinh dưỡng (Scan Food).
+	if s.nutrition != nil {
+		private("GET /nutrition/search", s.defaultTimeout, s.nutritionSearch)
+		private("GET /nutrition/food/{fdcId}", s.defaultTimeout, s.nutritionFood)
+		private("POST /nutrition/calculate", s.readTimeout, s.nutritionCalculate)
 	}
 
 	if s.accounts != nil && s.signIn != nil {

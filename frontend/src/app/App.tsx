@@ -48,6 +48,10 @@ const Account = lazy(() => import("../screens/Stub").then((m) => ({ default: m.A
 const OnlineBuy = lazy(() => import("../screens/Online").then((m) => ({ default: m.OnlineBuy })));
 const Orders = lazy(() => import("../screens/Online").then((m) => ({ default: m.Orders })));
 const OrderDetail = lazy(() => import("../screens/Online").then((m) => ({ default: m.OrderDetail })));
+// #BuildHybridAI: Mimi AI Scan và Scan Food.
+const ScanChooser = lazy(() => import("../screens/FoodScan").then((m) => ({ default: m.ScanChooser })));
+const FoodScan = lazy(() => import("../screens/FoodScan").then((m) => ({ default: m.FoodScan })));
+const FoodHistory = lazy(() => import("../screens/FoodScan").then((m) => ({ default: m.FoodHistory })));
 const TodayMeal = lazy(() => import("../screens/Stub").then((m) => ({ default: m.TodayMeal })));
 
 function Gate() {
@@ -92,6 +96,9 @@ function Gate() {
         <Route path="/items/recurring/:id" element={<RecurringDetail />} />
         <Route path="/items/:key" element={<ItemDetail />} />
         <Route path="/scan" element={<Scan />} />
+        <Route path="/scan/choose" element={<ScanChooser />} />
+        <Route path="/food/scan" element={<FoodScan />} />
+        <Route path="/food/history" element={<FoodHistory />} />
         <Route path="/spending" element={<Spending />} />
         {/* Link cũ: Lịch sử đơn hàng nay ở tab thứ ba của Kế hoạch (anh chốt 09/11). */}
         <Route path="/spending/history" element={<Navigate to="/plan?tab=history" replace />} />

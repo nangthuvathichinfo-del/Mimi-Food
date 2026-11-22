@@ -54,6 +54,10 @@ if gcloud secrets describe channel3-api-key >/dev/null 2>&1; then
   need_secret channel3-api-key CHANNEL3_API_KEY
   JOB_SECRET_FLAGS=(--set-secrets "CHANNEL3_API_KEY=channel3-api-key:latest")
 fi
+# #BuildHybridAI: USDA FoodData Central (Scan Food). Có secret usda-fdc-api-key thì bật /nutrition, không có thì bỏ qua.
+if gcloud secrets describe usda-fdc-api-key >/dev/null 2>&1; then
+  need_secret usda-fdc-api-key USDA_FDC_API_KEY
+fi
 SECRET_FLAGS=()
 if [ ${#SECRET_ENVS[@]} -gt 0 ]; then
   SECRET_FLAGS=(--set-secrets "$(IFS=,; echo "${SECRET_ENVS[*]}")")

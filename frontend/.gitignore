@@ -8,3 +8,4 @@ dist/
 dist-proto/
 test-results/
 playwright-report/
+dist-gate1/

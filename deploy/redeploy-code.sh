@@ -28,6 +28,15 @@ gcloud builds triggers list --format='value(name,github.owner,github.name)' 2>/d
 
 say "1/4 Backend mimi-api (build khoảng 3 đến 5 phút, giữ nguyên env và secret)"
 gcloud run deploy mimi-api --source "$ROOT/backend" --region "$REGION" --quiet
+# Mimi Food (USDA): có secret usda-fdc-api-key mà mimi-api chưa gắn thì gắn một lần.
+if gcloud secrets describe usda-fdc-api-key >/dev/null 2>&1 &&
+   ! gcloud run services describe mimi-api --region "$REGION" --format=json | grep -q '"USDA_FDC_API_KEY"'; then
+  SA="$(gcloud run services describe mimi-api --region "$REGION" --format='value(spec.template.spec.serviceAccountName)')"
+  gcloud secrets add-iam-policy-binding usda-fdc-api-key --member "serviceAccount:$SA" \
+    --role roles/secretmanager.secretAccessor >/dev/null
+  gcloud run services update mimi-api --region "$REGION" --update-secrets USDA_FDC_API_KEY=usda-fdc-api-key:latest --quiet
+  echo "  đã gắn USDA_FDC_API_KEY"
+fi
 IMAGE="$(gcloud run services describe mimi-api --region "$REGION" --format='value(spec.template.spec.containers[0].image)')"
 echo "  image: $IMAGE"
 
