@@ -1,0 +1,41 @@
+package app.mimi.food.data
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Matrix
+import android.net.Uri
+import androidx.exifinterface.media.ExifInterface
+
+/** Ảnh từ Camera/Gallery → Bitmap ≤ 1024 px, xoay đúng chiều. On-device chỉ nhận Bitmap, một ảnh. */
+object Images {
+    const val MAX_SIDE = 1024
+
+    fun load(ctx: Context, uri: Uri): Bitmap {
+        val cr = ctx.contentResolver
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        cr.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+        require(bounds.outWidth > 0 && bounds.outHeight > 0) { "This file is not a supported image." }
+
+        var sample = 1
+        while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= MAX_SIDE) sample *= 2
+        val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+        val raw = cr.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opts) }
+            ?: error("Could not read this image.")
+
+        val rotation = cr.openInputStream(uri)?.use {
+            when (ExifInterface(it).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) {
+                ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+                ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+                ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+                else -> 0f
+            }
+        } ?: 0f
+
+        val k = minOf(1f, MAX_SIDE.toFloat() / maxOf(raw.width, raw.height))
+        val m = Matrix().apply { postScale(k, k); postRotate(rotation) }
+        val out = Bitmap.createBitmap(raw, 0, 0, raw.width, raw.height, m, true)
+        if (out !== raw) raw.recycle()
+        return out
+    }
+}

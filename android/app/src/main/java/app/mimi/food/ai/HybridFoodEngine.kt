@@ -1,0 +1,111 @@
+package app.mimi.food.ai
+
+import android.graphics.Bitmap
+import android.os.SystemClock
+import app.mimi.food.BuildConfig
+import com.google.firebase.Firebase
+import com.google.firebase.ai.GenerativeModel
+import com.google.firebase.ai.InferenceMode
+import com.google.firebase.ai.OnDeviceConfig
+import com.google.firebase.ai.ai
+import com.google.firebase.ai.type.GenerativeBackend
+import com.google.firebase.ai.type.PublicPreviewAPI
+import com.google.firebase.ai.type.content
+import com.google.firebase.ai.type.generationConfig
+import java.util.UUID
+
+/**
+ * Lớp Hybrid AI của Mimi Food trên Android: Firebase AI Logic điều phối Gemini Nano (AICore, on-device)
+ * và Gemini Cloud. Cả hai trả cùng FoodResult (structured output qua @Generable).
+ *
+ * - Technical fallback: do SDK làm (PREFER_ON_DEVICE → cloud khi Nano không chạy được).
+ * - Quality fallback: do Mimi làm (QualityPolicy) khi Nano chạy nhưng không chắc chắn.
+ * Nguồn chạy luôn lấy từ response.inferenceSource.
+ */
+@OptIn(PublicPreviewAPI::class)
+class HybridFoodEngine(
+    private val isOnline: () -> Boolean,
+) {
+    private val models = mutableMapOf<AiMode, GenerativeModel>()
+
+    private fun model(mode: AiMode): GenerativeModel = synchronized(models) {
+        models.getOrPut(mode) {
+            Firebase.ai(backend = GenerativeBackend.googleAI()).generativeModel(
+                modelName = BuildConfig.CLOUD_MODEL,
+                generationConfig = generationConfig {
+                    temperature = 0.2f
+                    maxOutputTokens = 512
+                },
+                onDeviceConfig = OnDeviceConfig(mode = mode.toSdk(), maxOutputTokens = 256),
+            )
+        }
+    }
+
+    /** Một lần gọi model, không tự fallback. Lỗi được trả trong Attempt.error để log và hiển thị. */
+    suspend fun analyzeOnce(bitmap: Bitmap, mode: AiMode, purpose: String = "primary"): Attempt {
+        val online = isOnline()
+        val t0 = SystemClock.elapsedRealtime()
+        return try {
+            val prompt = content {
+                image(bitmap)
+                text(Prompts.FOOD)
+            }
+            val response = model(mode).generateObject(FoodResult.firebaseAISchema(), prompt)
+            val result = response.getObject() ?: error("Model returned no structured FoodResult")
+            Attempt(
+                mode = mode,
+                source = sourceOf(response.response.inferenceSource),
+                latencyMs = SystemClock.elapsedRealtime() - t0,
+                online = online,
+                result = result.sanitized(),
+                purpose = purpose,
+            )
+        } catch (e: Exception) {
+            Attempt(
+                mode = mode,
+                source = InferenceSourceLabel.UNKNOWN,
+                latencyMs = SystemClock.elapsedRealtime() - t0,
+                online = online,
+                result = null,
+                error = "${e.javaClass.simpleName}: ${e.message ?: "no message"}".take(400),
+                purpose = purpose,
+            )
+        }
+    }
+
+    /** Scan Your Meal: lần gọi chính theo chế độ đã chọn, rồi Quality Fallback nếu cần. */
+    suspend fun analyze(bitmap: Bitmap, mode: AiMode, qualityFallback: Boolean): AnalysisOutcome {
+        val attempts = mutableListOf<Attempt>()
+        val first = analyzeOnce(bitmap, mode).also(attempts::add)
+        val firstResult = first.result ?: throw AnalysisFailed(first.error ?: "Analysis failed", attempts)
+
+        if (QualityPolicy.shouldEnhanceWithCloud(firstResult, first.source, mode, isOnline(), qualityFallback)) {
+            val reason = QualityPolicy.reasonToEnhance(firstResult)
+            val cloud = analyzeOnce(bitmap, AiMode.ONLY_IN_CLOUD, purpose = "quality-fallback").also(attempts::add)
+            val cloudResult = cloud.result
+            if (cloudResult != null) {
+                return outcome(cloudResult, cloud.source, attempts, reason)
+            }
+            // Cloud lỗi: giữ kết quả Nano, UI vẫn hỏi người dùng xác nhận.
+            return outcome(firstResult, first.source, attempts, reason)
+        }
+        return outcome(firstResult, first.source, attempts, null)
+    }
+
+    private fun outcome(r: FoodResult, s: InferenceSourceLabel, a: List<Attempt>, reason: QualityPolicy.Reason?) =
+        AnalysisOutcome(UUID.randomUUID().toString(), r, s, a.toList(), Prompts.FOOD_VERSION, reason)
+
+    companion object {
+        fun sourceOf(sdkSource: Any?): InferenceSourceLabel = when (sdkSource?.toString()) {
+            "ON_DEVICE" -> InferenceSourceLabel.ON_DEVICE
+            "IN_CLOUD" -> InferenceSourceLabel.IN_CLOUD
+            else -> InferenceSourceLabel.UNKNOWN
+        }
+    }
+}
+
+private fun AiMode.toSdk(): InferenceMode = when (this) {
+    AiMode.PREFER_ON_DEVICE -> InferenceMode.PREFER_ON_DEVICE
+    AiMode.ONLY_ON_DEVICE -> InferenceMode.ONLY_ON_DEVICE
+    AiMode.ONLY_IN_CLOUD -> InferenceMode.ONLY_IN_CLOUD
+}
