@@ -73,21 +73,30 @@ Giới hạn on-device: temperature 0.2, `maxOutputTokens` 256 (Firebase khuyên
   có mạng, công tắc bật, và (`!isFood` hoặc `dishName == UNKNOWN` hoặc `needsConfirmation`) → gọi lại
   `ONLY_IN_CLOUD`. Cloud lỗi thì giữ kết quả Nano. Cả hai lần gọi đều hiện trong thẻ "How Mimi analyzed this meal".
 
-## UI flow v1 (app Android, tiếng Anh)
+## UI flow v1 = luồng Scan Food S01–S06 của Mimi web
+
+App Android **không có giao diện riêng**: nó chạy chính Mimi web (giao diện theo 2 tài liệu bàn giao,
+`frontend/src/screens/FoodScan.tsx`) trong WebView, và thay "engine" AI bằng cầu nối native
+`window.mimiNativeAI` mà web đã chờ sẵn (`frontend/src/food/ai/engine.ts` → `nativeEngine.ts`).
 
 ```text
-Home ── Take photo / Choose from gallery ──▶ Preview ── Analyze meal ──▶ Analyzing
-  │                                                                    │
-  └─ Developer panel (AI Diagnostics)                    ┌─────────────┴─────────────┐
-                                                         ▼                           ▼
-                                                      Result                      Failure
-                         ⚡ On-device AI / ☁ Cloud AI badge        "We couldn't confidently identify this meal."
-                         dish, alternatives, visible ingredients,   [Take another photo] [Enter food manually]
-                         portion, Estimated Nutrition (USDA, Stage 8)
-                         [✓ Correct] [Edit] → log correction
-                         "How Mimi analyzed this meal" (mode, source, latency, network, prompt)
+Mimi web (S01 Scan chooser → S02 chụp/chọn ảnh → S03 tiến trình → S04 sửa nguyên liệu → S05 kết quả → S06 lịch sử)
+        │  foodAI().analyzeMealImage(ảnh)            │  foodAI().normalizeIngredients(tên)
+        ▼                                            ▼
+window.mimiNativeAI.run("image-analysis")    window.mimiNativeAI.run("ingredient-normalization")
+        │  (android/.../web/NativeBridge.kt)
+        ▼
+Firebase AI Logic Android · AiMode (Prefer on-device / Device only / Cloud only)
+        ▼
+FoodResult v1 ──(WebContract.kt)──▶ MealAnalysis của web: dishName, ingredients[{displayName, searchName,
+                                    estimatedGrams, ...}] + alternatives, portionSize, needsConfirmation
+        ▼
+USDA (mimi-api; bản đóng gói dùng dữ liệu mẫu) → S05 kcal/protein/carbs/fat + "How Mimi analyzed this meal"
+                                                  (badge Local/Cloud theo step.execution)
 ```
 
-Developer panel (Stage 11, có sẵn từ bản đầu): chọn mode Prefer on-device / Device only / Cloud only,
-bật/tắt quality fallback, trạng thái Gemini Nano + nút tải, Last inference / Latency / Network / Prompt version,
-App Check debug token (copy), log JSONL (copy để làm bằng chứng).
+- Gram mỗi nguyên liệu do **code** ước tính từ `portionSize` (small 250 g, medium 400 g, large 600 g, chia đều),
+  người dùng sửa ở S04. Model không đoán gram, không đoán calories.
+- `isFood=false` hoặc `dishName=UNKNOWN` → web hiện lỗi "We couldn't confidently identify this meal" (kèm alternatives).
+- AI Diagnostics (Stage 11) là màn native: nhấn giữ biểu tượng app → **AI Diagnostics**. Chọn mode, bật/tắt
+  quality fallback, tải Gemini Nano, xem App Check debug token và log JSONL.

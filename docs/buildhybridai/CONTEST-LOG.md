@@ -2,6 +2,15 @@
 
 Mốc code có sẵn: `1716911` (Mimi 0028). Mới nhất ở trên.
 
+## 2026-11-22 (tối) · App Android chạy chính Mimi web
+
+Theo yêu cầu của nhóm: phát triển trên nền Mimi web và thiết kế S01–S07, không làm giao diện mới.
+- Bỏ giao diện Compose riêng. `MainActivity` là WebView chạy Mimi web (bản `build:proto` đóng gói trong APK, hoặc
+  `MIMI_WEB_URL`), có chọn ảnh/camera cho `<input type=file>` và quyền camera cho Scan Receipt.
+- `web/NativeBridge.kt`: cài `window.mimiNativeAI` (web đã có `nativeEngine.ts`), tác vụ `image-analysis` và
+  `ingredient-normalization` chạy qua Firebase AI Logic Android; `ai/WebContract.kt` đổi FoodResult → MealAnalysis.
+- AI Diagnostics thành màn native riêng (nhấn giữ biểu tượng app). CI build Mimi web trước khi build APK.
+
 ## 2026-11-22 · Roadmap mới: Android Hybrid AI (Stage 0–3)
 
 Người dùng chốt nền tảng thi là **Android** (thay quyết định Web/Chrome ngày 19/11), theo

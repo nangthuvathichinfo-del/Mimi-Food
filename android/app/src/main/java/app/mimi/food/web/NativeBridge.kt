@@ -1,0 +1,135 @@
+package app.mimi.food.web
+
+import android.content.Context
+import android.util.Base64
+import android.webkit.JavascriptInterface
+import android.webkit.WebView
+import app.mimi.food.BuildConfig
+import app.mimi.food.ai.AiSettings
+import app.mimi.food.ai.AnalysisFailed
+import app.mimi.food.ai.Attempt
+import app.mimi.food.ai.HybridFoodEngine
+import app.mimi.food.ai.Prompts
+import app.mimi.food.ai.WebContract
+import app.mimi.food.data.Device
+import app.mimi.food.data.EventLog
+import app.mimi.food.data.Images
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import org.json.JSONObject
+import java.time.Instant
+
+/**
+ * Cầu nối window.mimiNativeAI mà Mimi web đã chờ sẵn (frontend/src/food/ai/nativeEngine.ts):
+ *   window.mimiNativeAI.run(task, payloadJson): Promise<string StepResult JSON>
+ * Web gọi qua shim JS (SHIM) → MimiAndroid.run(id, task, payload) → coroutine → __mimiNativeResolve(id, ok, json).
+ *
+ * Tác vụ: "image-analysis" (ảnh → FoodResult → MealAnalysis), "ingredient-normalization" (chữ).
+ * Nơi chạy (execution local/cloud) lấy từ response.inferenceSource của Firebase AI Logic.
+ */
+class NativeBridge(private val ctx: Context, private val web: WebView) {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val engine = HybridFoodEngine { Device.isOnline(ctx) }
+    private val log = EventLog(ctx)
+    private val json = Json { encodeDefaults = true; explicitNulls = false }
+
+    @JavascriptInterface
+    fun run(id: String, task: String, payload: String) {
+        scope.launch {
+            val (ok, out) = try {
+                true to when (task) {
+                    "image-analysis" -> analyze(payload)
+                    "ingredient-normalization" -> normalize(payload)
+                    else -> error("Unknown task: $task")
+                }
+            } catch (e: Exception) {
+                false to (e.message ?: e.javaClass.simpleName)
+            }
+            withContext(Dispatchers.Main) {
+                web.evaluateJavascript("window.__mimiNativeResolve(${JSONObject.quote(id)}, $ok, ${JSONObject.quote(out)})", null)
+            }
+        }
+    }
+
+    @JavascriptInterface
+    fun info(): String = JSONObject()
+        .put("platform", "android")
+        .put("mode", AiSettings.mode.name)
+        .put("device", Device.model)
+        .put("app", BuildConfig.VERSION_NAME)
+        .toString()
+
+    private fun step(task: String, a: Attempt, extra: String = "") = WebContract.Step(
+        task = task,
+        provider = "Firebase AI Logic · Android" + extra,
+        model = WebContract.model(a.source, a.mode, BuildConfig.CLOUD_MODEL),
+        execution = WebContract.execution(a.source),
+        durationMs = a.latencyMs,
+        status = if (a.error == null) "ok" else "error",
+        error = a.error,
+        at = Instant.now().toString(),
+    )
+
+    private suspend fun analyze(payload: String): String {
+        val data = Json.parseToJsonElement(payload).jsonObject["data"]?.jsonPrimitive?.content ?: error("No image data")
+        val bytes = Base64.decode(data, Base64.DEFAULT)
+        val bitmap = Images.fromBytes(bytes) ?: error("This file is not a supported image.")
+        val outcome = try {
+            engine.analyze(bitmap, AiSettings.mode, AiSettings.qualityFallback)
+        } catch (e: AnalysisFailed) {
+            e.attempts.forEach { log.attempt("failed", it, Prompts.FOOD_VERSION) }
+            throw e
+        }
+        log.outcome(outcome)
+        val final = outcome.attempts.last { it.result != null }
+        val meal = WebContract.toMealAnalysis(outcome.final) ?: error(WebContract.failureMessage(outcome.final))
+        val extra = outcome.qualityFallbackReason?.let { " (on-device unsure: $it → Cloud)" } ?: ""
+        return json.encodeToString(
+            WebContract.StepResult.serializer(WebContract.MealAnalysis.serializer()),
+            WebContract.StepResult(meal, step("image-analysis", final, extra)),
+        )
+    }
+
+    private suspend fun normalize(payload: String): String {
+        val names = Json.parseToJsonElement(payload).jsonObject["names"]?.jsonArray?.map { it.jsonPrimitive.content }
+            ?: error("No names")
+        val (attempt, items) = engine.normalize(names, AiSettings.mode)
+        log.attempt("normalize", attempt, Prompts.NORMALIZE_VERSION)
+        if (items == null) error(attempt.error ?: "Normalization failed")
+        val value = items.map { WebContract.Normalized(it.searchName.trim().take(80), it.preparationState.name) }
+        return json.encodeToString(
+            WebContract.StepResult.serializer(kotlinx.serialization.builtins.ListSerializer(WebContract.Normalized.serializer())),
+            WebContract.StepResult(value, step("ingredient-normalization", attempt)),
+        )
+    }
+
+    companion object {
+        /** Cài trước khi trang chạy; nếu MimiAndroid chưa có thì không cài (trình duyệt thường). */
+        const val SHIM = """
+(function(){
+  if (window.mimiNativeAI || !window.MimiAndroid) return;
+  var pending = {}, seq = 0;
+  window.__mimiNativeResolve = function(id, ok, s){
+    var p = pending[id]; if (!p) return; delete pending[id];
+    if (ok) p.resolve(s); else p.reject(new Error(s));
+  };
+  window.mimiNativeAI = {
+    run: function(task, payload){
+      return new Promise(function(resolve, reject){
+        var id = String(++seq); pending[id] = {resolve: resolve, reject: reject};
+        window.MimiAndroid.run(id, task, payload);
+      });
+    },
+    info: function(){ return JSON.parse(window.MimiAndroid.info()); }
+  };
+})();
+"""
+    }
+}

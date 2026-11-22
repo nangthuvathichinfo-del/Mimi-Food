@@ -1,7 +1,11 @@
 # Mimi Food Android · việc bạn làm tay
 
-Code app: [`android/`](../../android). APK được GitHub Actions build (workflow **Android**), vì máy cloud của
-Claude không tải được Android SDK. Không cần cài Android Studio để thử app.
+Code app: [`android/`](../../android). App Android chạy chính Mimi web (S01–S06) và cắm AI native (Gemini Nano +
+Cloud qua Firebase AI Logic) vào Scan Food. APK được GitHub Actions build (workflow **Android**: build Mimi web
+bản dữ liệu mẫu rồi đóng gói vào APK), vì máy cloud của Claude không tải được Android SDK.
+
+Chưa có máy test: xem giao diện bằng bản web dữ liệu mẫu (`npm run build:proto`), hoặc chạy APK trên máy ảo
+Android Studio (Cloud chạy được, máy ảo không có Gemini Nano).
 
 ## 1. Thiết bị
 
@@ -20,7 +24,7 @@ OnePlus 13…). Máy ảo không có Nano. Máy không hỗ trợ vẫn chạy �
 4. Firebase AI Logic đã bật Gemini Developer API cho project (đã làm cho web). Nếu chưa: AI Logic → Get started.
 5. App Check → Apps → app Android → đăng ký provider **Play Integrity** với SHA-256
    `32:67:4A:2D:76:6E:EC:8C:50:88:1D:45:D2:5C:CB:88:5B:59:04:12:F6:13:E6:C5:8F:5F:EC:0E:55:59:EB:13`
-   (bản thi dùng debug token, luật cuộc thi cho phép). Sau khi cài APK lần đầu: mở app → Developer panel → chạy 1 lần Cloud → **Copy token**
+   (bản thi dùng debug token, luật cuộc thi cho phép). Sau khi cài APK lần đầu: chạy 1 lần Scan Food ở chế độ Cloud → nhấn giữ biểu tượng app → AI Diagnostics → **Copy token**
    → App Check → app Android → ⋮ → **Manage debug tokens** → Add.
 
 ## 3. Lấy và cài APK
@@ -31,11 +35,11 @@ OnePlus 13…). Máy ảo không có Nano. Máy không hỗ trợ vẫn chạy �
 
 ## 4. Chuẩn bị Gemini Nano trên máy
 
-Developer panel → **Check**. `DOWNLOADABLE` → bấm **Download Nano** (Wi-Fi, có thể mất vài phút; AICore quản lý).
+Nhấn giữ biểu tượng app → **AI Diagnostics** → **Check**. `DOWNLOADABLE` → bấm **Download Nano** (Wi-Fi, có thể mất vài phút; AICore quản lý).
 `AVAILABLE` là sẵn sàng. `UNAVAILABLE` = máy không hỗ trợ.
 
 ## 5. Bài test Stage 5 (checkpoint quan trọng nhất)
 
-Developer panel → **Device only** → bật **Airplane mode** → chụp món ăn → Analyze.
-Đạt khi ra kết quả với badge **⚡ On-device AI** và thẻ "How Mimi analyzed this meal" ghi `offline`.
-Quay màn hình làm bằng chứng; Developer panel → **Copy log** gửi Claude.
+AI Diagnostics → **Device only** → bật **Airplane mode** → mở Mimi → Scan → Scan Food → chụp món ăn.
+Đạt khi thẻ "How Mimi analyzed this meal" ở S05 ghi bước Image analysis là **Local**.
+Quay màn hình làm bằng chứng; AI Diagnostics → **Copy log** gửi Claude.

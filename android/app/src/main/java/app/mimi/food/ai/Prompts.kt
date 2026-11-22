@@ -21,4 +21,11 @@ object Prompts {
         Do not invent hidden ingredients. Do not estimate calories or nutrition.
         Return the provided structured schema only.
     """.trimIndent()
+
+    const val NORMALIZE_VERSION = "normalize-v1"
+
+    fun normalize(names: List<String>): String =
+        "Convert each ingredient into a short generic English search name for USDA FoodData Central " +
+            "and say if it is raw or cooked (unknown when unsure). Return exactly one item per line, same order.\n" +
+            names.mapIndexed { i, n -> "${i + 1}. ${n.take(80)}" }.joinToString("\n")
 }

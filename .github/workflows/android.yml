@@ -7,9 +7,9 @@ name: Android
 on:
   push:
     branches: [main]
-    paths: ["android/**", ".github/workflows/android.yml"]
+    paths: ["android/**", "frontend/**", ".github/workflows/android.yml"]
   pull_request:
-    paths: ["android/**", ".github/workflows/android.yml"]
+    paths: ["android/**", "frontend/**", ".github/workflows/android.yml"]
   workflow_dispatch:
 
 permissions:
@@ -31,6 +31,19 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      # App Android chạy chính Mimi web: build bản một file (dữ liệu mẫu, HashRouter) rồi đóng gói vào APK.
+      - name: Build Mimi web into the APK
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build:proto
+          mkdir -p ../android/app/src/main/assets/mimi
+          cp dist-proto/mimi-prototype.html ../android/app/src/main/assets/mimi/index.html
       - uses: gradle/actions/setup-gradle@v4
       - name: Firebase config (optional)
         env:

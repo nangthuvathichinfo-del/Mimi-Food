@@ -11,6 +11,19 @@ import androidx.exifinterface.media.ExifInterface
 object Images {
     const val MAX_SIDE = 1024
 
+    /** Ảnh web gửi qua cầu nối (base64) → Bitmap ≤ MAX_SIDE. Web đã xoay theo EXIF khi vẽ lên canvas. */
+    fun fromBytes(bytes: ByteArray): Bitmap? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        var sample = 1
+        while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= MAX_SIDE) sample *= 2
+        val raw = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample }) ?: return null
+        val k = minOf(1f, MAX_SIDE.toFloat() / maxOf(raw.width, raw.height))
+        if (k >= 1f) return raw
+        return Bitmap.createScaledBitmap(raw, (raw.width * k).toInt(), (raw.height * k).toInt(), true).also { if (it !== raw) raw.recycle() }
+    }
+
     fun load(ctx: Context, uri: Uri): Bitmap {
         val cr = ctx.contentResolver
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }

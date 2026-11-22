@@ -94,6 +94,21 @@ class HybridFoodEngine(
         return outcome(firstResult, first.source, attempts, null)
     }
 
+    /** Tác vụ chữ chuẩn hóa nguyên liệu (không fallback chất lượng; lỗi thì web giữ tên từ bước ảnh). */
+    suspend fun normalize(names: List<String>, mode: AiMode): Pair<Attempt, List<NormalizedItem>?> {
+        val online = isOnline()
+        val t0 = SystemClock.elapsedRealtime()
+        return try {
+            val response = model(mode).generateObject(NormalizedList.firebaseAISchema(), Prompts.normalize(names))
+            val list = response.getObject()?.items ?: error("Model returned no structured list")
+            if (list.size != names.size) error("Expected ${names.size} items, got ${list.size}")
+            Attempt(mode, sourceOf(response.response.inferenceSource), SystemClock.elapsedRealtime() - t0, online, null, purpose = "normalize") to list
+        } catch (e: Exception) {
+            Attempt(mode, InferenceSourceLabel.UNKNOWN, SystemClock.elapsedRealtime() - t0, online, null,
+                error = "${e.javaClass.simpleName}: ${e.message ?: "no message"}".take(400), purpose = "normalize") to null
+        }
+    }
+
     private fun outcome(r: FoodResult, s: InferenceSourceLabel, a: List<Attempt>, reason: QualityPolicy.Reason?) =
         AnalysisOutcome(UUID.randomUUID().toString(), r, s, a.toList(), Prompts.FOOD_VERSION, reason)
 
