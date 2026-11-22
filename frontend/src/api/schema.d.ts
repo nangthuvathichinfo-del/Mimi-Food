@@ -2009,6 +2009,110 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/food/feedback/{scanId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Mimi Food: người dùng xác nhận hoặc sửa kết quả quét (chỉ để đánh giá, không huấn luyện model) */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    scanId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["FoodFeedback"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FoodFeedback"];
+                    };
+                };
+                422: components["responses"]["Error"];
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/food/profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Mimi Food: mục tiêu, sở thích, món tránh (ngữ cảnh cho What Should I Eat Today?) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FoodProfile"];
+                    };
+                };
+            };
+        };
+        /** Mimi Food: lưu profile gợi ý bữa ăn */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["FoodProfile"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FoodProfile"];
+                    };
+                };
+                422: components["responses"]["Error"];
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/plan/delegated": {
         parameters: {
             query?: never;
@@ -3380,6 +3484,33 @@ export interface components {
         };
         /** @enum {string} */
         NutrientKey: "kcal" | "protein_g" | "carbs_g" | "fat_g";
+        FoodDish: {
+            name: string;
+            ingredients: string[];
+        };
+        FoodFeedback: {
+            scan_id?: string;
+            /** @enum {string} */
+            verdict: "correct" | "edited";
+            prediction: components["schemas"]["FoodDish"];
+            correction: components["schemas"]["FoodDish"];
+            alternatives?: string[];
+            /** @enum {string} */
+            inference_source?: "local" | "cloud" | "unknown";
+            model?: string;
+            prompt_version?: string;
+            /** @enum {string} */
+            platform?: "web" | "android";
+            /** Format: date-time */
+            created_at?: string;
+        };
+        FoodProfile: {
+            goal?: string;
+            preferences?: string[];
+            avoid?: string[];
+            /** Format: date-time */
+            updated_at?: string;
+        };
         NutritionCandidate: {
             /** Format: int64 */
             fdc_id: number;

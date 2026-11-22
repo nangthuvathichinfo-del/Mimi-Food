@@ -52,7 +52,7 @@ const OrderDetail = lazy(() => import("../screens/Online").then((m) => ({ defaul
 const ScanChooser = lazy(() => import("../screens/FoodScan").then((m) => ({ default: m.ScanChooser })));
 const FoodScan = lazy(() => import("../screens/FoodScan").then((m) => ({ default: m.FoodScan })));
 const FoodHistory = lazy(() => import("../screens/FoodScan").then((m) => ({ default: m.FoodHistory })));
-const TodayMeal = lazy(() => import("../screens/Stub").then((m) => ({ default: m.TodayMeal })));
+const TodayMeal = lazy(() => import("../screens/MealIdeas").then((m) => ({ default: m.MealIdeas })));
 
 function Gate() {
   const auth = useAuth();

@@ -593,6 +593,33 @@ paths:
         "404": { $ref: "#/components/responses/Error" }
         "422": { $ref: "#/components/responses/Error" }
         "503": { $ref: "#/components/responses/Error" }
+  /food/feedback/{scanId}:
+    put:
+      tags: [food]
+      summary: "Mimi Food: người dùng xác nhận hoặc sửa kết quả quét (chỉ để đánh giá, không huấn luyện model)"
+      parameters:
+        - { name: scanId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/FoodFeedback" } } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/FoodFeedback" } } } }
+        "422": { $ref: "#/components/responses/Error" }
+  /food/profile:
+    get:
+      tags: [food]
+      summary: "Mimi Food: mục tiêu, sở thích, món tránh (ngữ cảnh cho What Should I Eat Today?)"
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/FoodProfile" } } } }
+    put:
+      tags: [food]
+      summary: "Mimi Food: lưu profile gợi ý bữa ăn"
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/FoodProfile" } } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/FoodProfile" } } } }
+        "422": { $ref: "#/components/responses/Error" }
   /plan/delegated:
     get:
       tags: [plan, household]
@@ -982,6 +1009,31 @@ components:
       description: "Vắng khóa = USDA không có số liệu"
       properties: { kcal: { type: number }, protein_g: { type: number }, carbs_g: { type: number }, fat_g: { type: number } }
     NutrientKey: { type: string, enum: [kcal, protein_g, carbs_g, fat_g] }
+    FoodDish:
+      type: object
+      required: [name, ingredients]
+      properties: { name: { type: string }, ingredients: { type: array, items: { type: string } } }
+    FoodFeedback:
+      type: object
+      required: [verdict, prediction, correction]
+      properties:
+        scan_id: { type: string }
+        verdict: { type: string, enum: [correct, edited] }
+        prediction: { $ref: "#/components/schemas/FoodDish" }
+        correction: { $ref: "#/components/schemas/FoodDish" }
+        alternatives: { type: array, items: { type: string } }
+        inference_source: { type: string, enum: [local, cloud, unknown] }
+        model: { type: string }
+        prompt_version: { type: string }
+        platform: { type: string, enum: [web, android] }
+        created_at: { type: string, format: date-time }
+    FoodProfile:
+      type: object
+      properties:
+        goal: { type: string }
+        preferences: { type: array, items: { type: string } }
+        avoid: { type: array, items: { type: string } }
+        updated_at: { type: string, format: date-time }
     NutritionCandidate:
       type: object
       required: [fdc_id, description, data_type, per_100g, missing, score]

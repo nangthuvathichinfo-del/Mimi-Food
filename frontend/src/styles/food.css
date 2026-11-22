@@ -88,3 +88,15 @@
 .food__alts > span { font-size: 14px; color: var(--ink-2, #56618a); }
 .food__alts .chip { min-height: 36px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--line, #cfe0ff); background: #fff; color: inherit; font: inherit; cursor: pointer; }
 .food__alts .chip--on { border-color: var(--blue, #2a5bd7); background: color-mix(in srgb, var(--blue, #2a5bd7) 12%, #fff); font-weight: 600; }
+/* Stage 9: Mimi detected · [Correct] [Edit] */
+.food__detected { background: var(--paper); border-radius: 18px; padding: var(--s3); display: flex; flex-direction: column; gap: 6px; box-shadow: 0 1px 6px rgb(27 37 89 / 6%); }
+.food__detected > span { font-size: var(--fs-sm); color: var(--ink-soft); }
+.food__detected > b { font-size: var(--fs-lg, 20px); color: var(--ink); }
+.food__detected-actions { display: flex; gap: var(--s2); flex-wrap: wrap; margin-top: 4px; }
+.food__detected-actions .btn { min-height: 44px; }
+/* Stage 10: What Should I Eat Today? */
+.food__ideas { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: var(--s2); }
+.food__ideas .food__row > b { font-size: var(--fs-md); color: var(--ink); }
+.food__ideas .food__row > span, .food__ideas .food__row > small { color: var(--ink-soft); }
+.food__idea-n { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 0; font-size: var(--fs-sm); }
+.food__idea-n small { flex-basis: 100%; color: var(--ink-soft); }

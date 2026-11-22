@@ -30,6 +30,10 @@ test("Scan Food: chọn luồng, sửa nguyên liệu, tính dinh dưỡng, lưu
   await expect(page.getByRole("heading", { name: "Xem lại nguyên liệu" })).toBeVisible();
   await expect(page.getByText("Trên máy")).toHaveCount(0);
   await expect(page.locator(".food__exec--mock").first()).toBeVisible();
+  // Stage 9: Mimi nhận ra … [Đúng rồi] [Sửa]
+  await expect(page.getByText("Mimi nhận ra:")).toBeVisible();
+  await page.getByRole("button", { name: "Đúng rồi" }).click();
+  await expect(page.getByRole("button", { name: "Đã xác nhận" })).toBeVisible();
   const butter = page.locator(".food__row").filter({ has: page.locator('input[value="Butter"]') });
   await expect(butter.getByText("Xác nhận giúp")).toBeVisible();
   await expect(butter.locator("input[type=checkbox]")).not.toBeChecked();
@@ -55,5 +59,25 @@ test("Scan Food: chọn luồng, sửa nguyên liệu, tính dinh dưỡng, lưu
   await page.getByText("American Breakfast").click();
   await page.getByRole("button", { name: "Xóa" }).click();
   await expect(page.getByText("Chưa lưu bữa nào.")).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+// Stage 10: Hôm nay ăn gì? — profile + gợi ý (dữ liệu mẫu) + ước tính dinh dưỡng qua USDA (mẫu).
+test("Hôm nay ăn gì: gợi ý món và ước tính dinh dưỡng", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.goto("/?ui=vi");
+  await page.locator("input[type=email]").fill("lan@gmail.com");
+  await page.locator("input").nth(1).fill("Lan");
+  await page.getByRole("button", { name: "Nhận link đăng nhập" }).click();
+  await page.getByText("Mở link (bản thử)").click();
+  await page.getByRole("link", { name: "Hôm nay ăn gì?" }).click();
+  await expect(page.getByText("Sắp ra mắt")).toHaveCount(0);
+  await page.getByPlaceholder("ví dụ: nhiều đạm").fill("high protein");
+  await page.getByRole("button", { name: "Gợi ý món" }).click();
+  await expect(page.getByText("Chicken & Rice with Broccoli")).toBeVisible();
+  await expect(page.locator(".food__exec--mock").first()).toBeVisible();
+  await page.getByRole("button", { name: "Ước tính dinh dưỡng (USDA)" }).first().click();
+  await expect(page.locator(".food__idea-n").first()).toContainText("Năng lượng");
   expect(errors).toEqual([]);
 });

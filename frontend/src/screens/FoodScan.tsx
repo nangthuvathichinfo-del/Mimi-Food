@@ -13,6 +13,8 @@ import { analyzeMeal, AnalysisError, manualRow, type ReviewRow, type Stage } fro
 import { prepareOnDevice } from "../food/ai/webHybridEngine";
 import { calculateNutrition, searchFoods, type CalcOut } from "../food/nutritionApi";
 import { saveMeal, thumbnail } from "../food/history";
+import { putFeedback } from "../food/foodApi";
+import { FOOD_PROMPT_VERSION } from "../food/ai/foodResult";
 import { NUTRIENT_KEYS, type InferenceStep, type NutrientKey, type Nutrients } from "../food/types";
 import "../styles/food.css";
 
@@ -65,6 +67,8 @@ export function FoodScan() {
   const [rows, setRows] = useState<ReviewRow[]>([]);
   const [steps, setSteps] = useState<InferenceStep[]>([]);
   const [alts, setAlts] = useState<{ list: string[]; confirm: boolean }>({ list: [], confirm: false });
+  // Stage 9: kết quả AI ban đầu, để biết người dùng xác nhận hay sửa (chỉ để đánh giá, không huấn luyện).
+  const [pred, setPred] = useState<{ scanId: string; name: string; ingredients: string[]; sent: boolean } | null>(null);
   const [servings, setServings] = useState(1);
   const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -98,6 +102,7 @@ export function FoodScan() {
       setRows(a.rows);
       setSteps(a.draft.inferenceSteps);
       setAlts({ list: a.alternatives, confirm: a.needsConfirmation });
+      setPred({ scanId: a.draft.scanId, name: a.draft.suggestedDishName, ingredients: a.rows.map((r) => r.displayName), sent: false });
       setPhase({ k: "review" });
     } catch (e) {
       if (id !== run.current) return;
@@ -113,11 +118,32 @@ export function FoodScan() {
       if (!lines.length) return setNotice(ft.review.noneIncluded);
       const calc = await calculateNutrition(lines, n);
       setPhase({ k: "result", calc, at: new Date().toISOString() });
+      sendFeedback();
     } catch (e) {
       setNotice(e instanceof Error ? e.message : String(e));
     } finally {
       setBusy(false);
     }
+  }
+
+  /** Ghi một lần mỗi lần quét: người dùng giữ nguyên (correct) hay sửa (edited) kết quả AI. Lỗi thì bỏ qua. */
+  function sendFeedback() {
+    if (!pred || pred.sent) return;
+    const finalIngredients = rows.filter((r) => r.include).map((r) => r.displayName.trim());
+    const norm = (xs: string[]) => xs.map((x) => x.toLowerCase()).sort().join("|");
+    const same = dish.trim().toLowerCase() === pred.name.toLowerCase() && norm(finalIngredients) === norm(pred.ingredients);
+    const img = [...steps].reverse().find((s) => s.task === "image-analysis" && s.status === "ok");
+    setPred({ ...pred, sent: true });
+    void putFeedback(pred.scanId, {
+      verdict: same ? "correct" : "edited",
+      prediction: { name: pred.name, ingredients: pred.ingredients },
+      correction: { name: dish.trim() || pred.name, ingredients: finalIngredients },
+      alternatives: alts.list,
+      inference_source: img?.execution === "local" || img?.execution === "cloud" ? img.execution : "unknown",
+      model: img?.model ?? "",
+      prompt_version: FOOD_PROMPT_VERSION,
+      platform: "mimiNativeAI" in window ? "android" : "web",
+    }).catch(() => undefined);
   }
 
   async function save() {
@@ -137,6 +163,17 @@ export function FoodScan() {
     setSaved(true);
   }
 
+  /** Stage 13: AI không nhận ra thì người dùng tự nhập món và nguyên liệu (vẫn tra USDA). */
+  const manual = () => {
+    run.current++;
+    setDish("");
+    setRows([]);
+    setSteps(phase.k === "analyzing" ? phase.steps ?? [] : []);
+    setAlts({ list: [], confirm: false });
+    setPred(null);
+    setPhase({ k: "review" });
+  };
+
   const reset = () => {
     run.current++;
     setPhase({ k: "pick" });
@@ -147,9 +184,9 @@ export function FoodScan() {
       <TopBar title={phase.k === "review" ? ft.review.title : phase.k === "result" ? ft.result.title : ft.pick.title} variant="sub" />
       <div className="food page">
         {phase.k === "pick" && <Pick photo={photo?.url} notice={notice} onFile={onFile} onAnalyze={analyze} />}
-        {phase.k === "analyzing" && <Analyzing photo={photo?.url} phase={phase} onCancel={reset} onRetry={analyze} />}
+        {phase.k === "analyzing" && <Analyzing photo={photo?.url} phase={phase} onCancel={reset} onRetry={analyze} onManual={manual} />}
         {phase.k === "review" && (
-          <Review dish={dish} setDish={setDish} alts={alts} rows={rows} setRows={setRows} steps={steps} busy={busy} notice={notice} onCalc={() => calculate()} />
+          <Review detected={pred?.name ?? dish} dish={dish} setDish={setDish} alts={alts} rows={rows} setRows={setRows} steps={steps} busy={busy} notice={notice} onCalc={() => calculate()} />
         )}
         {phase.k === "result" && (
           <Result
@@ -193,7 +230,7 @@ function Pick({ photo, notice, onFile, onAnalyze }: { photo?: string; notice: st
 
 const STAGES: Stage[] = ["preparing", "analyzing", "normalizing", "matching"];
 
-function Analyzing({ photo, phase, onCancel, onRetry }: { photo?: string; phase: Extract<Phase, { k: "analyzing" }>; onCancel: () => void; onRetry: () => void }) {
+function Analyzing({ photo, phase, onCancel, onRetry, onManual }: { photo?: string; phase: Extract<Phase, { k: "analyzing" }>; onCancel: () => void; onRetry: () => void; onManual: () => void }) {
   const at = STAGES.indexOf(phase.stage);
   return (
     <>
@@ -213,18 +250,27 @@ function Analyzing({ photo, phase, onCancel, onRetry }: { photo?: string; phase:
         </div>
       )}
       <div className="food__actions">
-        {phase.error && <button type="button" className="btn btn--primary btn--block" onClick={onRetry}>{ft.analyzing.retry}</button>}
-        <button type="button" className="btn btn--quiet btn--block" onClick={onCancel}>{ft.analyzing.cancel}</button>
+        {phase.error ? (
+          <>
+            <button type="button" className="btn btn--primary btn--block" onClick={onCancel}>{ft.analyzing.another}</button>
+            <button type="button" className="btn btn--outline btn--block" onClick={onManual}>{ft.analyzing.manual}</button>
+            <button type="button" className="btn btn--quiet btn--block" onClick={onRetry}>{ft.analyzing.retry}</button>
+          </>
+        ) : (
+          <button type="button" className="btn btn--quiet btn--block" onClick={onCancel}>{ft.analyzing.cancel}</button>
+        )}
       </div>
     </>
   );
 }
 
-function Review({ dish, setDish, alts, rows, setRows, steps, busy, notice, onCalc }: {
-  dish: string; setDish: (s: string) => void; alts: { list: string[]; confirm: boolean }; rows: ReviewRow[]; setRows: (f: (r: ReviewRow[]) => ReviewRow[]) => void;
+function Review({ detected, dish, setDish, alts, rows, setRows, steps, busy, notice, onCalc }: {
+  detected: string; dish: string; setDish: (s: string) => void; alts: { list: string[]; confirm: boolean }; rows: ReviewRow[]; setRows: (f: (r: ReviewRow[]) => ReviewRow[]) => void;
   steps: InferenceStep[]; busy: boolean; notice: string | null; onCalc: () => void;
 }) {
   const [add, setAdd] = useState("");
+  // Stage 9: "Mimi detected: … [✓ Correct] [Edit]". AI chưa chắc thì mở sẵn phần sửa.
+  const [dishMode, setDishMode] = useState<"ask" | "correct" | "edit">(alts.confirm || !detected ? "edit" : "ask");
   const patch = (id: string, p: Partial<ReviewRow>) => setRows((rs) => rs.map((r) => (r.id === id ? { ...r, ...p } : r)));
   async function research(r: ReviewRow) {
     patch(r.id, { matchError: undefined });
@@ -238,12 +284,29 @@ function Review({ dish, setDish, alts, rows, setRows, steps, busy, notice, onCal
   return (
     <>
       <StepBadges steps={steps} />
-      <label className="food__field">
-        <span>{ft.review.dish}</span>
-        <input value={dish} onChange={(e) => setDish(e.target.value)} maxLength={120} />
-      </label>
+      {detected && (
+        <div className="food__detected">
+          <span>{ft.review.detected}</span>
+          <b>{dishMode === "edit" ? dish || detected : dish}</b>
+          {dishMode !== "edit" && (
+            <div className="food__detected-actions">
+              <button type="button" className={dishMode === "correct" ? "btn btn--primary" : "btn btn--outline"} aria-pressed={dishMode === "correct"}
+                onClick={() => { setDish(detected); setDishMode("correct"); }}>
+                <Check size={18} aria-hidden /> {dishMode === "correct" ? ft.review.confirmed : ft.review.correct}
+              </button>
+              <button type="button" className="btn btn--quiet" onClick={() => setDishMode("edit")}>{ft.review.editDish}</button>
+            </div>
+          )}
+        </div>
+      )}
       {alts.confirm && <p className="food__warn" role="status">{ft.review.confirmDish}</p>}
-      {alts.list.length > 0 && (
+      {dishMode === "edit" && (
+        <label className="food__field">
+          <span>{ft.review.dish}</span>
+          <input value={dish} onChange={(e) => setDish(e.target.value)} maxLength={120} autoFocus={!alts.confirm} />
+        </label>
+      )}
+      {dishMode === "edit" && alts.list.length > 0 && (
         <div className="food__alts" role="group" aria-label={ft.review.alternatives}>
           <span>{ft.review.alternatives}</span>
           {alts.list.map((a) => (

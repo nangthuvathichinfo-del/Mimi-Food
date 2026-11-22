@@ -178,6 +178,7 @@ func serveAPI(ctx context.Context, cfg config.Config, log *slog.Logger, store *f
 		SignIn:       auth,
 		Assistant:    ask,
 		Nutrition:    nutritionSource(cfg, store),
+		Food:         store, // Mimi Food: feedback xác nhận/sửa (Stage 9), profile gợi ý bữa ăn (Stage 10)
 	}, httpapi.WithTimeouts(cfg.ReadTimeout, cfg.DefaultTimeout), httpapi.WithIdempotency(fsstore.NewIdempotency(store)),
 		httpapi.WithSharedLimiter(fsstore.NewRateLimiter(store)))
 	if err != nil {

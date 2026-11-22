@@ -22,7 +22,7 @@ const en = {
     preparing: "Preparing photo", analyzing: "Analyzing image", normalizing: "Matching ingredient names",
     matching: "Looking up USDA FoodData Central", done: "Ready",
   },
-  analyzing: { title: "Analyzing", cancel: "Cancel", retry: "Retry", failed: "Mimi couldn't analyze this photo." },
+  analyzing: { title: "Analyzing", cancel: "Cancel", retry: "Retry", failed: "Mimi couldn't analyze this photo.", another: "Take another photo", manual: "Enter food manually" },
   review: {
     title: "Review Ingredients", dish: "Meal name", grams: "g", usda: "USDA match", noMatch: "No USDA match. Search again or this ingredient won't be counted.",
     pleaseConfirm: "Please confirm", include: "Include", remove: "Remove", add: "Add ingredient", addPh: "e.g. avocado",
@@ -30,6 +30,7 @@ const en = {
     aiHint: "Suggested by AI. Check each ingredient and weight before calculating.", confidence: (p: number) => `${p}% sure`,
     noneIncluded: "Include at least one ingredient.",
     confirmDish: "Mimi isn't sure about this meal. Please check the name.", alternatives: "Could also be:",
+    detected: "Mimi detected:", correct: "Correct", confirmed: "Confirmed", editDish: "Edit",
   },
   result: {
     title: "Food Scan Result", estimated: "Estimated Nutrition", per: "per serving", servings: "Servings", kcal: "Calories", protein: "Protein", carbs: "Carbs", fat: "Fat",
@@ -40,6 +41,15 @@ const en = {
   },
   exec: { local: "On-device", cloud: "Cloud", mock: "Demo data", unknown: "Not run" } as Record<string, string>,
   task: { "image-analysis": "Image analysis", "ingredient-normalization": "Ingredient normalization", "meal-suggestion": "Meal suggestion" } as Record<string, string>,
+  ideas: {
+    title: "What should I eat today?", sub: "Tell Mimi your goal and what you like. Mimi suggests up to 3 meals.",
+    goal: "Goal", goalPh: "e.g. high protein", prefs: "Preferences (comma separated)", prefsPh: "e.g. Vietnamese food, quick meals",
+    avoid: "Avoid (comma separated)", avoidPh: "e.g. peanuts", question: "Your question (optional)", questionPh: "e.g. Something light for dinner",
+    recent: (s: string) => `Recent meals Mimi will avoid repeating: ${s}`, noRecent: "No saved meals yet. Scan a meal to give Mimi more context.",
+    ask: "Suggest meals", estimate: "Estimate nutrition (USDA)", estimating: "Looking up USDA…",
+    estNote: (src: string) => `Per serving, typical portion. Source: ${src}.`, unmatched: (s: string) => `Not counted (no USDA match): ${s}.`,
+    scan: "Scan a meal instead",
+  },
   history: { title: "Food History", empty: "No saved meals yet.", del: "Delete", scan: "Scan a meal", localNote: "Saved on this device." },
 };
 
@@ -64,7 +74,7 @@ const vi: typeof en = {
     preparing: "Chuẩn bị ảnh", analyzing: "Phân tích ảnh", normalizing: "Chuẩn hóa tên nguyên liệu",
     matching: "Tra USDA FoodData Central", done: "Xong",
   },
-  analyzing: { title: "Đang phân tích", cancel: "Hủy", retry: "Thử lại", failed: "Mimi chưa phân tích được ảnh này." },
+  analyzing: { title: "Đang phân tích", cancel: "Hủy", retry: "Thử lại", failed: "Mimi chưa phân tích được ảnh này.", another: "Chụp ảnh khác", manual: "Tự nhập món" },
   review: {
     title: "Xem lại nguyên liệu", dish: "Tên món", grams: "g", usda: "Bản ghi USDA", noMatch: "Chưa ghép được USDA. Tìm lại, nếu không nguyên liệu này sẽ không được tính.",
     pleaseConfirm: "Xác nhận giúp", include: "Tính vào", remove: "Xóa", add: "Thêm nguyên liệu", addPh: "ví dụ avocado",
@@ -72,6 +82,7 @@ const vi: typeof en = {
     aiHint: "AI gợi ý. Kiểm tra từng nguyên liệu và khối lượng trước khi tính.", confidence: (p: number) => `chắc ${p}%`,
     noneIncluded: "Chọn ít nhất một nguyên liệu.",
     confirmDish: "Mimi chưa chắc về món này. Bạn kiểm tra lại tên món giúp.", alternatives: "Cũng có thể là:",
+    detected: "Mimi nhận ra:", correct: "Đúng rồi", confirmed: "Đã xác nhận", editDish: "Sửa",
   },
   result: {
     title: "Kết quả", estimated: "Dinh dưỡng ước tính", per: "mỗi khẩu phần", servings: "Số khẩu phần", kcal: "Năng lượng", protein: "Đạm", carbs: "Tinh bột", fat: "Chất béo",
@@ -82,6 +93,15 @@ const vi: typeof en = {
   },
   exec: { local: "Trên máy", cloud: "Cloud", mock: "Dữ liệu mẫu", unknown: "Chưa chạy" },
   task: { "image-analysis": "Phân tích ảnh", "ingredient-normalization": "Chuẩn hóa nguyên liệu", "meal-suggestion": "Gợi ý món" },
+  ideas: {
+    title: "Hôm nay ăn gì?", sub: "Cho Mimi biết mục tiêu và khẩu vị. Mimi gợi ý tối đa 3 món.",
+    goal: "Mục tiêu", goalPh: "ví dụ: nhiều đạm", prefs: "Sở thích (cách nhau bằng dấu phẩy)", prefsPh: "ví dụ: món Việt, nấu nhanh",
+    avoid: "Tránh (cách nhau bằng dấu phẩy)", avoidPh: "ví dụ: đậu phộng", question: "Câu hỏi (không bắt buộc)", questionPh: "ví dụ: món nhẹ cho bữa tối",
+    recent: (s: string) => `Bữa gần đây, Mimi sẽ tránh lặp lại: ${s}`, noRecent: "Chưa có bữa nào được lưu. Quét một bữa để Mimi hiểu bạn hơn.",
+    ask: "Gợi ý món", estimate: "Ước tính dinh dưỡng (USDA)", estimating: "Đang tra USDA…",
+    estNote: (src: string) => `Một suất, khẩu phần thường gặp. Nguồn: ${src}.`, unmatched: (s: string) => `Không tính (chưa ghép USDA): ${s}.`,
+    scan: "Quét bữa ăn",
+  },
   history: { title: "Lịch sử món ăn", empty: "Chưa lưu bữa nào.", del: "Xóa", scan: "Quét một bữa", localNote: "Lưu trên máy này." },
 };
 

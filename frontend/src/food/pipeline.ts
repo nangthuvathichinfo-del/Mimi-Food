@@ -4,6 +4,7 @@
  */
 import { foodAI } from "./ai/engine";
 import { StepError } from "./ai/webHybridEngine";
+import { friendlyAIError } from "./ai/errors";
 import { searchFoods } from "./nutritionApi";
 import type { DraftIngredient, FdcCandidate, FoodAnalysisDraft, InferenceStep } from "./types";
 
@@ -47,7 +48,7 @@ export async function analyzeMeal(image: Blob, onStage: (s: Stage) => void): Pro
     const s = stepOf(e);
     if (e instanceof StepError) steps.push(...e.earlierSteps);
     if (s) steps.push(s);
-    throw new AnalysisError(e instanceof Error ? e.message : String(e), steps);
+    throw new AnalysisError(e instanceof StepError ? e.message : friendlyAIError(e), steps);
   }
 
   // Chuẩn hóa tên cho USDA: tác vụ chữ, chạy trên máy khi có Gemini Nano. Lỗi thì giữ tên từ bước ảnh.

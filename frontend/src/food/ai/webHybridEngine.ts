@@ -9,6 +9,8 @@ import type { GenerativeModel } from "firebase/ai";
 import { CLOUD_MODEL, InferenceMode, createHybridModel, imagePart, runHybrid, type HybridResult } from "../../hybrid/hybridModel";
 import type { DraftIngredient, InferenceStep } from "../types";
 import type { FoodAIEngine, MealAnalysis, Normalized, StepResult } from "./engine";
+import { friendlyAIError } from "./errors";
+import { SUGGEST_SCHEMA, parseSuggestions, type MealSuggestion } from "./suggest";
 import { FOOD_PROMPT, FOOD_RESULT_SCHEMA, failureMessage, parseFoodResult, qualityReason, toMealAnalysis, type FoodResult } from "./foodResult";
 
 const NANO = "Gemini Nano (Chrome Prompt API)";
@@ -41,6 +43,7 @@ const NORMALIZE_SYSTEM =
 let analysisModel: GenerativeModel | null = null;
 let cloudAnalysisModel: GenerativeModel | null = null;
 let normalizeModel: GenerativeModel | null = null;
+let suggestModel: GenerativeModel | null = null;
 const models = () => {
   // FoodResult v1 + prompt food-v1: cùng hợp đồng với app Android (foodResult.ts).
   analysisModel ??= createHybridModel({ mode: mode(), image: true, jsonSchema: FOOD_RESULT_SCHEMA });
@@ -73,9 +76,10 @@ function step(task: InferenceStep["task"], r: HybridResult | null, ms: number, e
   };
 }
 
+/** message: câu dễ hiểu cho người dùng; chi tiết kỹ thuật giữ trong step.error. */
 export class StepError extends Error {
   constructor(public step: InferenceStep, cause: unknown, public earlierSteps: InferenceStep[] = []) {
-    super(cause instanceof Error ? cause.message : String(cause));
+    super(friendlyAIError(cause));
   }
 }
 
@@ -169,6 +173,16 @@ function finish(used: { r: HybridResult; food: FoodResult }, earlierSteps: Infer
   const st = step("image-analysis", used.r, used.r.ms, value ? undefined : failureMessage(used.food), note);
   if (!value) throw new StepError(st, new Error(failureMessage(used.food)), earlierSteps);
   return { value, step: st, earlierSteps };
+}
+
+/** What Should I Eat Today?: tác vụ chữ, Nano khi có (Chrome PC), không thì Cloud. */
+export function suggestMealsHybrid(prompt: string, avoid: string[]): Promise<StepResult<MealSuggestion[]>> {
+  suggestModel ??= createHybridModel({ mode: mode(), jsonSchema: SUGGEST_SCHEMA });
+  return run("meal-suggestion", suggestModel, prompt, (j) => {
+    const list = parseSuggestions(j, avoid);
+    if (!list.length) throw new Error("Mimi couldn't come up with a suggestion. Try again or change your preferences.");
+    return list;
+  });
 }
 
 export const webHybridEngine: FoodAIEngine = {

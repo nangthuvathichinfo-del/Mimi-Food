@@ -49,7 +49,7 @@ export function Home({ entering = false }: { entering?: boolean }) {
         </header>
 
         <Link to="/today" className="h15__bubble">
-          {t.home.bubble} <small>{t.home.comingSoon}</small>
+          {t.home.bubble}
         </Link>
 
         <div className="h15__hello">
