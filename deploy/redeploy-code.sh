@@ -69,6 +69,9 @@ if ! gcloud run jobs describe mimi-job-groups-export --region "$REGION" >/dev/nu
 fi
 
 say "3/4 Cấu hình frontend lấy từ cloud"
+# Mimi Food (#BuildHybridAI): Firebase AI Logic gọi Gemini Developer API cho phần Cloud của Scan Your Meal.
+gcloud services enable firebasevertexai.googleapis.com generativelanguage.googleapis.com --quiet || \
+  echo "  (chưa bật được API Firebase AI Logic: mở Firebase console → AI Logic → Get started)"
 TOKEN="$(gcloud auth print-access-token)"
 API="https://firebase.googleapis.com/v1beta1/projects/$PROJECT/webApps"
 APP_ID="$(curl -fsS -H "Authorization: Bearer $TOKEN" "$API" | python3 -c 'import json,sys; a=json.load(sys.stdin).get("apps",[]); print(a[0]["appId"] if a else "")')"
