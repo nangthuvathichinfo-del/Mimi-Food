@@ -47,7 +47,11 @@ func (s *Server) nutritionSearch(w http.ResponseWriter, r *http.Request) {
 		prep = ""
 	}
 	out, err := s.nutrition.Search(r.Context(), q, prep, 15)
-	s.reply(w, r, http.StatusOK, map[string]any{"query": q, "prep": prep, "candidates": out, "source": "USDA FoodData Central"}, nutritionErr(err))
+	source := "USDA FoodData Central"
+	if len(out) > 0 && out[0].SavedAt != "" {
+		source = "USDA FoodData Central (saved copy, USDA unavailable)"
+	}
+	s.reply(w, r, http.StatusOK, map[string]any{"query": q, "prep": prep, "candidates": out, "source": source}, nutritionErr(err))
 }
 
 // GET /nutrition/food/{fdcId}
@@ -108,12 +112,17 @@ func (s *Server) nutritionCalculate(w http.ResponseWriter, r *http.Request) {
 		Description string `json:"description"`
 		DataType    string `json:"data_type"`
 		RetrievedAt string `json:"retrieved_at"`
+		Saved       bool   `json:"saved,omitempty"`
 	}
 	sources := []src{}
+	source := "USDA FoodData Central"
 	for _, f := range foods {
 		if f != nil {
-			sources = append(sources, src{f.FDCID, f.Description, f.DataType, f.RetrievedAt.Format("2006-01-02T15:04:05Z")})
+			sources = append(sources, src{f.FDCID, f.Description, f.DataType, f.RetrievedAt.Format("2006-01-02T15:04:05Z"), f.Saved})
+			if f.Saved {
+				source = "USDA FoodData Central (saved copy, USDA unavailable)"
+			}
 		}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"result": res, "sources": sources, "source": "USDA FoodData Central"})
+	writeJSON(w, http.StatusOK, map[string]any{"result": res, "sources": sources, "source": source})
 }

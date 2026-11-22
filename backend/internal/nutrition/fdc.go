@@ -67,6 +67,8 @@ type Candidate struct {
 	Missing     []Key       `json:"missing"`
 	Score       int         `json:"score"`
 	EnergyFrom  *EnergyFrom `json:"energy_from,omitempty"`
+	// SavedAt: có khi kết quả lấy từ bản sao đã lưu (USDA đang lỗi), là thời điểm lưu.
+	SavedAt string `json:"saved_at,omitempty"`
 }
 
 // Per100g: giá trị trên 100 g. Vắng khóa = USDA không có số liệu đó.
@@ -89,6 +91,8 @@ type Food struct {
 	EnergyFrom  *EnergyFrom `json:"energy_from,omitempty"`
 	Source      string      `json:"source"`
 	RetrievedAt time.Time   `json:"retrieved_at"`
+	// Saved: lấy từ bản sao đã lưu vì USDA đang lỗi; RetrievedAt là ngày lấy từ USDA.
+	Saved bool `json:"saved,omitempty"`
 }
 
 // Client gọi FDC, có cache chi tiết theo fdcId.
@@ -101,6 +105,7 @@ type Client struct {
 
 	mu    sync.Mutex
 	foods map[int64]cached
+	snap  Snapshot // nil: không có bản sao dự phòng
 }
 
 type cached struct {
@@ -143,7 +148,7 @@ func (c *Client) Search(ctx context.Context, query, prep string, pageSize int) (
 	q.Add("dataType", "Branded")
 	var raw searchResponse
 	if err := c.get(ctx, "/foods/search?"+q.Encode(), &raw); err != nil {
-		return nil, err
+		return c.searchFromSnapshot(ctx, query, prep, err)
 	}
 	out := make([]Candidate, 0, len(raw.Foods))
 	for _, f := range raw.Foods {
@@ -153,7 +158,11 @@ func (c *Client) Search(ctx context.Context, query, prep string, pageSize int) (
 			Per100g: per, Missing: missing(per), EnergyFrom: from,
 		})
 	}
-	return Rank(out, query, prep), nil
+	ranked := Rank(out, query, prep)
+	if c.snap != nil && len(ranked) > 0 {
+		_ = c.snap.PutSearch(ctx, SearchKey(query, prep), ranked, c.clock().UTC()) // lưu bản sao, lỗi thì bỏ qua
+	}
+	return ranked, nil
 }
 
 // Food đọc chi tiết theo fdcId (có cache).
@@ -170,7 +179,7 @@ func (c *Client) Food(ctx context.Context, id int64) (Food, error) {
 
 	var raw detailResponse
 	if err := c.get(ctx, "/food/"+strconv.FormatInt(id, 10), &raw); err != nil {
-		return Food{}, err
+		return c.foodFromSnapshot(ctx, id, err)
 	}
 	per, from := fromDetail(raw.FoodNutrients)
 	f := Food{
@@ -184,6 +193,9 @@ func (c *Client) Food(ctx context.Context, id int64) (Food, error) {
 	}
 	c.foods[id] = cached{f: f, at: c.clock()}
 	c.mu.Unlock()
+	if c.snap != nil {
+		_ = c.snap.PutFood(ctx, f)
+	}
 	return f, nil
 }
 

@@ -3393,6 +3393,11 @@ export interface components {
                 nutrient_id?: number;
                 name?: string;
             };
+            /**
+             * Format: date-time
+             * @description Set when USDA was unavailable and a saved copy of an earlier USDA result was returned
+             */
+            saved_at?: string;
         };
         NutritionSearch: {
             query: string;
@@ -3415,6 +3420,8 @@ export interface components {
             source: string;
             /** Format: date-time */
             retrieved_at: string;
+            /** @description Served from a saved copy because USDA was unavailable */
+            saved?: boolean;
         };
         NutritionCalculation: {
             source: string;
@@ -3424,6 +3431,7 @@ export interface components {
                 description?: string;
                 data_type?: string;
                 retrieved_at?: string;
+                saved?: boolean;
             }[];
             result: {
                 servings: number;

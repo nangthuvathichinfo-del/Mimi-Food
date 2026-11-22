@@ -177,7 +177,7 @@ func serveAPI(ctx context.Context, cfg config.Config, log *slog.Logger, store *f
 		Accounts:     account.New(store, store, auth),
 		SignIn:       auth,
 		Assistant:    ask,
-		Nutrition:    nutritionSource(cfg),
+		Nutrition:    nutritionSource(cfg, store),
 	}, httpapi.WithTimeouts(cfg.ReadTimeout, cfg.DefaultTimeout), httpapi.WithIdempotency(fsstore.NewIdempotency(store)),
 		httpapi.WithSharedLimiter(fsstore.NewRateLimiter(store)))
 	if err != nil {
@@ -187,9 +187,10 @@ func serveAPI(ctx context.Context, cfg config.Config, log *slog.Logger, store *f
 }
 
 // nutritionSource: proxy USDA FoodData Central khi có khóa (USDA_FDC_API_KEY); không có thì tắt route.
-func nutritionSource(cfg config.Config) httpapi.Nutrition {
+// Kết quả USDA được lưu bản sao trong Firestore, dùng khi USDA lỗi tạm thời (có ghi ngày lấy).
+func nutritionSource(cfg config.Config, store *fsstore.Store) httpapi.Nutrition {
 	if c := nutrition.New(cfg.USDAKey); c != nil {
-		return c
+		return c.WithSnapshot(store)
 	}
 	return nil
 }

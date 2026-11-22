@@ -49,6 +49,7 @@ export type FdcCandidate = {
   per_100g: Nutrients;
   missing: NutrientKey[];
   score: number;
+  saved_at?: string; // bản sao USDA đã lưu, dùng khi USDA lỗi tạm thời
 };
 
 export type CalcLineResult = {
@@ -70,4 +71,4 @@ export type NutritionResult = {
   disclaimer: string;
 };
 
-export type NutritionSource = { fdc_id: number; description: string; data_type: string; retrieved_at: string };
+export type NutritionSource = { fdc_id: number; description: string; data_type: string; retrieved_at: string; saved?: boolean };
