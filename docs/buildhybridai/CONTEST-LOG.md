@@ -2,6 +2,22 @@
 
 Mốc code có sẵn: `1716911` (Mimi 0028). Mới nhất ở trên.
 
+## 2026-11-22 · Roadmap mới: Android Hybrid AI (Stage 0–3)
+
+Người dùng chốt nền tảng thi là **Android** (thay quyết định Web/Chrome ngày 19/11), theo
+[roadmap-2026-11-22.md](roadmap-2026-11-22.md). Nhánh `claude/project-thread-4y66r8`.
+
+Mới:
+- `android/`: app Kotlin + Compose "Mimi Food" (`app.mimi.food`), Firebase AI Logic 18.2.0 +
+  `firebase-ai-ondevice` 16.0.0-beta08 (Gemini Nano qua AICore), App Check debug provider.
+- `ai/FoodResult.kt` (FoodResult v1, `@Generable`), `ai/Prompts.kt` (food-v1), `ai/HybridFoodEngine.kt`
+  (3 mode, inferenceSource từ SDK), `ai/QualityPolicy.kt` (Mimi Quality Fallback), `ai/OnDeviceModel.kt`
+  (checkStatus/download Nano), `data/EventLog.kt` (log JSONL + correction), UI flow v1 + Developer panel.
+- `.github/workflows/android.yml`: unit test + build APK debug, artifact `mimi-food-apk`.
+- `docs/buildhybridai/food-result-v1.md`, `android-setup.md`.
+
+Kiểm tra: unit test `QualityPolicyTest` trên CI. Chưa chạy trên máy thật.
+
 ## 2026-11-19 · Mimi 2.3, khóa USDA, chuẩn bị Gate 2
 
 - "Mimi 2.3" là bản repo này đang chạy trên `mimi-food-devpost`; Mimi Food phát triển tiếp trên đó.

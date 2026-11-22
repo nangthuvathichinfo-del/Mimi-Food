@@ -1,0 +1,41 @@
+# Mimi Food Android · việc bạn làm tay
+
+Code app: [`android/`](../../android). APK được GitHub Actions build (workflow **Android**), vì máy cloud của
+Claude không tải được Android SDK. Không cần cài Android Studio để thử app.
+
+## 1. Thiết bị
+
+Gemini Nano qua ML Kit Prompt API chỉ có trên máy trong danh sách
+<https://developers.google.com/ml-kit/genai#prompt-device> (ví dụ Pixel 9/10, Galaxy S25/S26, Xiaomi 15,
+OnePlus 13…). Máy ảo không có Nano. Máy không hỗ trợ vẫn chạy được app ở chế độ Cloud.
+
+## 2. Firebase console (project `mimi-food-devpost`, không đụng `mimi-1-5`)
+
+1. Project settings → **Add app → Android**, package name **`app.mimi.food`**, nickname "Mimi Food Android".
+   SHA-1 (khóa ký debug cố định trong repo, `android/app/debug.keystore`, không phải bí mật):
+   `47:8E:54:72:44:D8:01:5C:24:32:F0:41:BB:1C:14:EF:59:C0:ED:48`
+2. Tải **google-services.json**.
+3. GitHub repo → Settings → Secrets and variables → Actions → **New repository secret**:
+   tên `GOOGLE_SERVICES_JSON`, giá trị = dán toàn bộ nội dung file. (Không commit file này.)
+4. Firebase AI Logic đã bật Gemini Developer API cho project (đã làm cho web). Nếu chưa: AI Logic → Get started.
+5. App Check → Apps → app Android → đăng ký provider **Play Integrity** với SHA-256
+   `32:67:4A:2D:76:6E:EC:8C:50:88:1D:45:D2:5C:CB:88:5B:59:04:12:F6:13:E6:C5:8F:5F:EC:0E:55:59:EB:13`
+   (bản thi dùng debug token, luật cuộc thi cho phép). Sau khi cài APK lần đầu: mở app → Developer panel → chạy 1 lần Cloud → **Copy token**
+   → App Check → app Android → ⋮ → **Manage debug tokens** → Add.
+
+## 3. Lấy và cài APK
+
+1. GitHub → tab **Actions** → workflow **Android** → run mới nhất (xanh) → mục **Artifacts** → `mimi-food-apk`.
+2. Giải nén, chép `app-debug.apk` sang điện thoại (Drive, cáp, Zalo…), mở để cài (cho phép "cài ứng dụng không rõ nguồn").
+3. Build sau cài đè lên bản trước (cùng khóa ký debug), giữ nguyên token App Check.
+
+## 4. Chuẩn bị Gemini Nano trên máy
+
+Developer panel → **Check**. `DOWNLOADABLE` → bấm **Download Nano** (Wi-Fi, có thể mất vài phút; AICore quản lý).
+`AVAILABLE` là sẵn sàng. `UNAVAILABLE` = máy không hỗ trợ.
+
+## 5. Bài test Stage 5 (checkpoint quan trọng nhất)
+
+Developer panel → **Device only** → bật **Airplane mode** → chụp món ăn → Analyze.
+Đạt khi ra kết quả với badge **⚡ On-device AI** và thẻ "How Mimi analyzed this meal" ghi `offline`.
+Quay màn hình làm bằng chứng; Developer panel → **Copy log** gửi Claude.
