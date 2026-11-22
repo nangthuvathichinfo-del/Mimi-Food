@@ -80,7 +80,14 @@ class HybridFoodEngine(
     suspend fun analyze(bitmap: Bitmap, mode: AiMode, qualityFallback: Boolean): AnalysisOutcome {
         val attempts = mutableListOf<Attempt>()
         val first = analyzeOnce(bitmap, mode).also(attempts::add)
-        val firstResult = first.result ?: throw AnalysisFailed(first.error ?: "Analysis failed", attempts)
+        val firstResult = first.result
+        if (firstResult == null) {
+            // Không có Nano thì SDK đã gửi thẳng lên Cloud. Có Nano mà Nano không xử lý được ảnh: thử Cloud.
+            if (!QualityPolicy.shouldRetryInCloud(mode, isOnline())) throw AnalysisFailed(first.error ?: "Analysis failed", attempts)
+            val cloud = analyzeOnce(bitmap, AiMode.ONLY_IN_CLOUD, purpose = "error-fallback").also(attempts::add)
+            val r = cloud.result ?: throw AnalysisFailed(cloud.error ?: first.error ?: "Analysis failed", attempts)
+            return outcome(r, cloud.source, attempts, QualityPolicy.Reason.ON_DEVICE_ERROR)
+        }
 
         if (QualityPolicy.shouldEnhanceWithCloud(firstResult, first.source, mode, isOnline(), qualityFallback)) {
             val reason = QualityPolicy.reasonToEnhance(firstResult)
@@ -89,7 +96,7 @@ class HybridFoodEngine(
             if (cloudResult != null) {
                 return outcome(cloudResult, cloud.source, attempts, reason)
             }
-            // Cloud lỗi: giữ kết quả Nano, UI vẫn hỏi người dùng xác nhận.
+            // Cloud lỗi: giữ kết quả Nano (nếu dùng được, S04 vẫn hỏi người dùng xác nhận).
             return outcome(firstResult, first.source, attempts, reason)
         }
         return outcome(firstResult, first.source, attempts, null)

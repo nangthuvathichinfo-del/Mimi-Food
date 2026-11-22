@@ -41,4 +41,15 @@ class QualityPolicyTest {
         assertEquals(InferenceSourceLabel.IN_CLOUD, HybridFoodEngine.sourceOf("IN_CLOUD"))
         assertEquals(InferenceSourceLabel.UNKNOWN, HybridFoodEngine.sourceOf(null))
     }
+
+    @Test fun nanoErrorRetriesCloudOnlyInPreferModeAndOnline() {
+        assertTrue(QualityPolicy.shouldRetryInCloud(AiMode.PREFER_ON_DEVICE, true))
+        assertFalse(QualityPolicy.shouldRetryInCloud(AiMode.PREFER_ON_DEVICE, false))
+        assertFalse(QualityPolicy.shouldRetryInCloud(AiMode.ONLY_ON_DEVICE, true))
+        assertFalse(QualityPolicy.shouldRetryInCloud(AiMode.ONLY_IN_CLOUD, true))
+    }
+
+    @Test fun noIngredientsIsUnusable() {
+        assertEquals(QualityPolicy.Reason.NO_INGREDIENTS, QualityPolicy.reasonToEnhance(good.copy(visibleIngredients = emptyList())))
+    }
 }

@@ -118,32 +118,54 @@ async function callFood(model: GenerativeModel, image: Blob): Promise<{ r: Hybri
 }
 
 /**
- * Ảnh → FoodResult (Nano hoặc Cloud, SDK quyết định theo mode) → Mimi Quality Fallback: kết quả on-device
- * UNKNOWN / needsConfirmation / không phải đồ ăn mà đang có mạng thì hỏi lại Cloud → MealAnalysis cho S04.
+ * Quy trình quét ảnh (thống nhất với app Android):
+ * - Không có Gemini Nano (không phải Google Chrome desktop, hoặc Nano chưa sẵn sàng): SDK gửi thẳng lên Gemini Cloud.
+ * - Có Nano: Nano xử lý trước. Nếu Nano lỗi, hoặc kết quả không dùng được (không phải đồ ăn / UNKNOWN /
+ *   cần xác nhận / không có nguyên liệu) mà đang có mạng, thì gửi ảnh lên Gemini Cloud.
+ * Mọi lần gọi đều ghi vào S05 (earlierSteps) để thấy rõ đường đi.
  */
 export async function analyzeFood(image: Blob): Promise<StepResult<MealAnalysis>> {
   const t0 = performance.now();
+  const earlierSteps: InferenceStep[] = [];
+  const canEscalate = () => mode() === InferenceMode.PREFER_ON_DEVICE && navigator.onLine;
+  const askCloud = async (why: string) => {
+    const t1 = performance.now();
+    try {
+      return await callFood(models().cloudAnalysisModel, image);
+    } catch (e) {
+      throw new StepError(step("image-analysis", null, Math.round(performance.now() - t1), e, ` · Cloud after on-device ${why}`), e, earlierSteps);
+    }
+  };
+
   let first: { r: HybridResult; food: FoodResult };
   try {
     first = await callFood(models().analysisModel, image);
   } catch (e) {
-    throw new StepError(step("image-analysis", null, Math.round(performance.now() - t0), e), e);
+    const st = step("image-analysis", null, Math.round(performance.now() - t0), e);
+    if (!canEscalate()) throw new StepError(st, e);
+    // Nano không xử lý được ảnh này: chuyển lên Cloud.
+    earlierSteps.push({ ...st, provider: st.provider + " · on-device failed, asking Cloud" });
+    const used = await askCloud("error");
+    return finish(used, earlierSteps, " · after on-device error");
   }
-  let used = first;
-  const earlierSteps: InferenceStep[] = [];
-  const reason = qualityReason(first.food);
+
+  const reason = qualityReason(first.food) ?? (toMealAnalysis(first.food) ? null : "NO_INGREDIENTS");
   if (reason && first.r.source === "ON_DEVICE" && navigator.onLine) {
-    // Mimi Quality Fallback: ghi lại lần Nano không chắc, rồi hỏi Cloud.
-    earlierSteps.push(step("image-analysis", first.r, first.r.ms, undefined, ` · result unsure (${reason}), asking Cloud`));
-    const t1 = performance.now();
+    // Nano chạy nhưng kết quả chưa dùng được: ghi lại rồi hỏi Cloud.
+    earlierSteps.push(step("image-analysis", first.r, first.r.ms, undefined, ` · result unusable (${reason}), asking Cloud`));
     try {
-      used = await callFood(models().cloudAnalysisModel, image);
+      return finish(await askCloud("unsure"), earlierSteps, " · quality fallback");
     } catch (e) {
-      earlierSteps.push(step("image-analysis", null, Math.round(performance.now() - t1), e, " · Cloud fallback"));
+      // Cloud lỗi: dùng kết quả Nano nếu còn dùng được (S04 vẫn hỏi người dùng xác nhận).
+      if (!(e instanceof StepError) || !toMealAnalysis(first.food)) throw e;
+      earlierSteps.push(e.step);
     }
   }
+  return finish(first, earlierSteps, "");
+}
+
+function finish(used: { r: HybridResult; food: FoodResult }, earlierSteps: InferenceStep[], note: string): StepResult<MealAnalysis> {
   const value = toMealAnalysis(used.food);
-  const note = used !== first ? " · quality fallback" : "";
   const st = step("image-analysis", used.r, used.r.ms, value ? undefined : failureMessage(used.food), note);
   if (!value) throw new StepError(st, new Error(failureMessage(used.food)), earlierSteps);
   return { value, step: st, earlierSteps };
