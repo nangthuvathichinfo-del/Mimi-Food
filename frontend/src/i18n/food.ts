@@ -29,6 +29,7 @@ const en = {
     search: "Search USDA", calc: "Calculate nutrition", prep: { raw: "raw", cooked: "cooked", unknown: "—" },
     aiHint: "Suggested by AI. Check each ingredient and weight before calculating.", confidence: (p: number) => `${p}% sure`,
     noneIncluded: "Include at least one ingredient.",
+    confirmDish: "Mimi isn't sure about this meal. Please check the name.", alternatives: "Could also be:",
   },
   result: {
     title: "Food Scan Result", estimated: "Estimated Nutrition", per: "per serving", servings: "Servings", kcal: "Calories", protein: "Protein", carbs: "Carbs", fat: "Fat",
@@ -70,6 +71,7 @@ const vi: typeof en = {
     search: "Tìm USDA", calc: "Tính dinh dưỡng", prep: { raw: "sống", cooked: "chín", unknown: "—" },
     aiHint: "AI gợi ý. Kiểm tra từng nguyên liệu và khối lượng trước khi tính.", confidence: (p: number) => `chắc ${p}%`,
     noneIncluded: "Chọn ít nhất một nguyên liệu.",
+    confirmDish: "Mimi chưa chắc về món này. Bạn kiểm tra lại tên món giúp.", alternatives: "Cũng có thể là:",
   },
   result: {
     title: "Kết quả", estimated: "Dinh dưỡng ước tính", per: "mỗi khẩu phần", servings: "Số khẩu phần", kcal: "Năng lượng", protein: "Đạm", carbs: "Tinh bột", fat: "Chất béo",

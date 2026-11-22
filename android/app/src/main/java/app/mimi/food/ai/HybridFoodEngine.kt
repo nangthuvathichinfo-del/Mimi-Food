@@ -14,6 +14,7 @@ import com.google.firebase.ai.type.GenerativeBackend
 import com.google.firebase.ai.type.PublicPreviewAPI
 import com.google.firebase.ai.type.content
 import com.google.firebase.ai.type.generationConfig
+import kotlinx.coroutines.withTimeout
 import java.util.UUID
 
 /**
@@ -52,7 +53,7 @@ class HybridFoodEngine(
                 image(bitmap)
                 text(Prompts.FOOD)
             }
-            val response = model(mode).generateObject(FoodResult.firebaseAISchema(), prompt)
+            val response = withTimeout(AI_TIMEOUT_MS) { model(mode).generateObject(FoodResult.firebaseAISchema(), prompt) }
             val result = response.getObject() ?: error("Model returned no structured FoodResult")
             Attempt(
                 mode = mode,
@@ -99,7 +100,7 @@ class HybridFoodEngine(
         val online = isOnline()
         val t0 = SystemClock.elapsedRealtime()
         return try {
-            val response = model(mode).generateObject(NormalizedList.firebaseAISchema(), Prompts.normalize(names))
+            val response = withTimeout(AI_TIMEOUT_MS) { model(mode).generateObject(NormalizedList.firebaseAISchema(), Prompts.normalize(names)) }
             val list = response.getObject()?.items ?: error("Model returned no structured list")
             if (list.size != names.size) error("Expected ${names.size} items, got ${list.size}")
             Attempt(mode, sourceOf(response.response.inferenceSource), SystemClock.elapsedRealtime() - t0, online, null, purpose = "normalize") to list
@@ -113,6 +114,9 @@ class HybridFoodEngine(
         AnalysisOutcome(UUID.randomUUID().toString(), r, s, a.toList(), Prompts.FOOD_VERSION, reason)
 
     companion object {
+        /** Giống AI_TIMEOUT_MS bên web: quá 45 giây thì báo lỗi thay vì treo màn hình phân tích. */
+        const val AI_TIMEOUT_MS = 45_000L
+
         fun sourceOf(sdkSource: Any?): InferenceSourceLabel = when (sdkSource?.toString()) {
             "ON_DEVICE" -> InferenceSourceLabel.ON_DEVICE
             "IN_CLOUD" -> InferenceSourceLabel.IN_CLOUD

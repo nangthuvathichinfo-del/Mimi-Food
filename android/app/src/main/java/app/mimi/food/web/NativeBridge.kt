@@ -88,12 +88,15 @@ class NativeBridge(private val ctx: Context, private val web: WebView) {
             throw e
         }
         log.outcome(outcome)
-        val final = outcome.attempts.last { it.result != null }
+        // Lần gọi cho ra kết quả cuối (Cloud nếu quality fallback thành công, ngược lại lần chính).
+        val final = outcome.attempts.last { it.result != null && it.result == outcome.final }
         val meal = WebContract.toMealAnalysis(outcome.final) ?: error(WebContract.failureMessage(outcome.final))
         val extra = outcome.qualityFallbackReason?.let { " (on-device unsure: $it → Cloud)" } ?: ""
+        // Các lần gọi còn lại (vd. Nano chưa chắc chắn, hoặc Cloud lỗi khi fallback) để S05 hiện đủ.
+        val earlier = outcome.attempts.filter { it !== final }.map { step("image-analysis", it, " · ${it.purpose}") }
         return json.encodeToString(
             WebContract.StepResult.serializer(WebContract.MealAnalysis.serializer()),
-            WebContract.StepResult(meal, step("image-analysis", final, extra)),
+            WebContract.StepResult(meal, step("image-analysis", final, extra), earlier.ifEmpty { null }),
         )
     }
 

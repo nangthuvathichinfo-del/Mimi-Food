@@ -13,8 +13,13 @@ class WebContractTest {
         val m = WebContract.toMealAnalysis(r)!!
         assertEquals("Grilled Chicken & Rice", m.dishName)
         assertEquals(4, m.ingredients.size)
-        assertEquals(100, m.ingredients[0].estimatedGrams) // 400 g medium / 4
+        assertEquals(listOf(120, 150, 30, 60), m.ingredients.map { it.estimatedGrams }) // bảng gram điển hình
         assertEquals("chicken", m.ingredients[0].searchName)
+    }
+
+    @Test fun gramsScaleWithPortionAndSplitRestForUnknowns() {
+        assertEquals(listOf(168, 210), WebContract.estimateGrams(listOf("chicken", "rice"), PortionSize.large))
+        assertEquals(listOf(120, 280), WebContract.estimateGrams(listOf("chicken", "mystery stew"), PortionSize.medium))
     }
 
     @Test fun unusableResultsBecomeFailures() {
@@ -30,7 +35,7 @@ class WebContractTest {
             WebContract.StepResult(WebContract.toMealAnalysis(r)!!, step),
         )
         assertTrue(s.contains("\"execution\":\"local\""))
-        assertTrue(s.contains("\"estimatedGrams\":100"))
+        assertTrue(s.contains("\"estimatedGrams\":120"))
         assertTrue(s.contains("\"dishName\":\"Grilled Chicken & Rice\""))
     }
 }

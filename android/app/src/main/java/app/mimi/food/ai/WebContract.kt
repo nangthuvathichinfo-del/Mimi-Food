@@ -10,11 +10,44 @@ import kotlinx.serialization.Serializable
  * Dinh dưỡng vẫn do USDA + code tính.
  */
 object WebContract {
-    /** Tổng gram ước tính cho một suất theo portionSize, chia đều cho các nguyên liệu nhìn thấy. */
+    /** Tổng gram ước tính cho một suất theo portionSize. */
     fun portionGrams(p: PortionSize): Int = when (p) {
         PortionSize.small -> 250
         PortionSize.medium -> 400
         PortionSize.large -> 600
+    }
+
+    private fun scale(p: PortionSize) = when (p) {
+        PortionSize.small -> 0.7
+        PortionSize.medium -> 1.0
+        PortionSize.large -> 1.4
+    }
+
+    /** Gram một suất VỪA của nguyên liệu hay gặp (giống TYPICAL_GRAMS ở frontend/src/food/ai/foodResult.ts). */
+    private val typicalGrams: List<Pair<Regex, Int>> = listOf(
+        "\\b(rice|pasta|spaghetti|noodle|quinoa|mashed potato|fries|french fries|potato)" to 150,
+        "\\b(chicken|beef|steak|pork|turkey|salmon|fish|tuna|shrimp|tofu|lamb|meatball|patty|sausage)" to 120,
+        "\\b(bacon|ham)" to 30,
+        "\\b(egg)" to 50,
+        "\\b(bread|toast|bun|tortilla|bagel|pancake|waffle|biscuit|muffin)" to 60,
+        "\\b(cheese)" to 30,
+        "\\b(lettuce|spinach|arugula|greens|kale|cabbage)" to 30,
+        "\\b(tomato|cucumber|onion|pepper|carrot|broccoli|corn|peas|beans|mushroom|zucchini|avocado|vegetable)" to 60,
+        "\\b(sauce|dressing|gravy|ketchup|mayo|mayonnaise|salsa|syrup|butter|oil)" to 15,
+        "\\b(fruit|apple|banana|berries|strawberr|blueberr|orange|grape)" to 80,
+    ).map { (re, g) -> Regex(re) to g }
+
+    /**
+     * Gram từng nguyên liệu: nguyên liệu quen theo bảng (×0.7 small, ×1.4 large), phần còn lại của suất
+     * chia cho nguyên liệu lạ. Chỉ là điểm khởi đầu để người dùng sửa ở S04.
+     */
+    fun estimateGrams(ingredients: List<String>, portion: PortionSize): List<Int> {
+        val k = scale(portion)
+        val known = ingredients.map { n -> typicalGrams.firstOrNull { it.first.containsMatchIn(n.lowercase()) }?.second }
+        val knownTotal = known.sumOf { it ?: 0 } * k
+        val unknown = known.count { it == null }
+        val rest = maxOf(unknown * 40.0, portionGrams(portion) - knownTotal)
+        return known.map { g -> Math.round((if (g != null) g * k else rest / unknown).coerceIn(10.0, 400.0)).toInt() }
     }
 
     @Serializable
@@ -54,15 +87,15 @@ object WebContract {
     )
 
     @Serializable
-    data class StepResult<T>(val value: T, val step: Step)
+    data class StepResult<T>(val value: T, val step: Step, val earlierSteps: List<Step>? = null)
 
     /** null nghĩa là không dùng được (UNKNOWN / không phải đồ ăn / không có nguyên liệu): web báo lỗi nhẹ nhàng. */
     fun toMealAnalysis(r: FoodResult): MealAnalysis? {
         if (!r.isFood || r.dishName == FoodResult.UNKNOWN || r.visibleIngredients.isEmpty()) return null
-        val each = (portionGrams(r.portionSize) / r.visibleIngredients.size).coerceIn(10, 400)
+        val grams = estimateGrams(r.visibleIngredients, r.portionSize)
         return MealAnalysis(
             dishName = r.dishName,
-            ingredients = r.visibleIngredients.map { Ingredient(displayName = it, searchName = it, estimatedGrams = each) },
+            ingredients = r.visibleIngredients.mapIndexed { i, n -> Ingredient(displayName = n, searchName = n, estimatedGrams = grams[i]) },
             alternatives = r.alternatives,
             portionSize = r.portionSize.name,
             needsConfirmation = r.needsConfirmation,

@@ -16,7 +16,13 @@ export type ReviewRow = DraftIngredient & {
   include: boolean; // nguyên liệu "Please confirm" mặc định chưa tính, người dùng bật
 };
 
-export type Analysis = { draft: FoodAnalysisDraft; rows: ReviewRow[] };
+export type Analysis = {
+  draft: FoodAnalysisDraft;
+  rows: ReviewRow[];
+  // FoodResult v1: S04 cho người dùng chọn món thay thế / xác nhận khi AI chưa chắc.
+  alternatives: string[];
+  needsConfirmation: boolean;
+};
 
 export class AnalysisError extends Error {
   constructor(message: string, public steps: InferenceStep[]) {
@@ -35,10 +41,11 @@ export async function analyzeMeal(image: Blob, onStage: (s: Stage) => void): Pro
   let analysis;
   try {
     const r = await ai.analyzeMealImage(image);
-    steps.push(r.step);
+    steps.push(...(r.earlierSteps ?? []), r.step);
     analysis = r.value;
   } catch (e) {
     const s = stepOf(e);
+    if (e instanceof StepError) steps.push(...e.earlierSteps);
     if (s) steps.push(s);
     throw new AnalysisError(e instanceof Error ? e.message : String(e), steps);
   }
@@ -76,6 +83,8 @@ export async function analyzeMeal(image: Blob, onStage: (s: Stage) => void): Pro
   return {
     draft: { scanId: crypto.randomUUID(), suggestedDishName: analysis.dishName, ingredients: rows.map(({ candidates: _c, fdc: _f, matchError: _m, include: _i, ...d }) => d), inferenceSteps: steps },
     rows,
+    alternatives: analysis.alternatives ?? [],
+    needsConfirmation: analysis.needsConfirmation ?? false,
   };
 }
 
