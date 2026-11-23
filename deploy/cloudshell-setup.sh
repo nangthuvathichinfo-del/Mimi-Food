@@ -151,8 +151,8 @@ print("VITE_FIREBASE_APP_ID="+c["appId"])
 print("VITE_USE_EMULATORS=false")' > "$ROOT/frontend/.env.production"
 KEY="$(gcloud recaptcha keys list --filter="displayName=mimi-web" --format='value(name)' 2>/dev/null | head -1)"
 [ -n "$KEY" ] && echo "VITE_RECAPTCHA_ENTERPRISE_KEY=${KEY##*/}" >> "$ROOT/frontend/.env.production"
-# Gemini Cloud qua Vertex AI (tính vào Google Cloud billing): AI_BACKEND=vertex bash deploy/...
-if [ "${AI_BACKEND:-}" = vertex ]; then echo "VITE_AI_BACKEND=vertex" >> "$ROOT/frontend/.env.production"; fi
+# Gemini Cloud qua Vertex AI (mặc định, tính vào Google Cloud billing/credit dùng thử). AI_BACKEND=googleai để quay lại Gemini Developer API.
+if [ "${AI_BACKEND:-vertex}" = vertex ]; then echo "VITE_AI_BACKEND=vertex" >> "$ROOT/frontend/.env.production"; fi
 [ -n "$PAYPAL_CLIENT_ID" ] && echo "VITE_PAYPAL_CLIENT_ID=$PAYPAL_CLIENT_ID" >> "$ROOT/frontend/.env.production"
 [ -n "$AG_STUDIO_LICENSE" ] && echo "VITE_AG_STUDIO_LICENSE=$AG_STUDIO_LICENSE" >> "$ROOT/frontend/.env.production"
 echo "  đã ghi frontend/.env.production"
