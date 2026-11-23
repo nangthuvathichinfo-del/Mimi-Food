@@ -199,3 +199,11 @@ func TestSearchTwoPasses(t *testing.T) {
 		t.Fatalf("hits=%d len=%d", hits, len(got))
 	}
 }
+
+func TestUSDANameRewrite(t *testing.T) {
+	for in, want := range map[string]string{"Bun": "rolls hamburger", " burger  bun ": "rolls hamburger", "beef patty": "beef ground patty cooked", "egg": "egg"} {
+		if got := usdaName(in); got != want {
+			t.Errorf("%q: got %q want %q", in, got, want)
+		}
+	}
+}

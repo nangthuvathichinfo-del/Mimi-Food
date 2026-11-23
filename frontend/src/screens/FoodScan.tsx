@@ -333,8 +333,8 @@ function Review({ detected, dish, setDish, alts, rows, setRows, steps, busy, not
         </div>
       )}
       {fromNano && (
-        <button type="button" className="btn btn--outline btn--block food__cloud-check" onClick={onCloud}>
-          <Cloud size={18} aria-hidden /> {ft.review.cloudCheck}
+        <button type="button" className="link15 food__cloud-check" onClick={onCloud}>
+          <Cloud size={16} aria-hidden /> {ft.review.cloudCheck}
         </button>
       )}
       {alts.confirm && <p className="food__warn" role="status">{ft.review.confirmDish}</p>}

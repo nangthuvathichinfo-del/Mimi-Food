@@ -138,6 +138,7 @@ func (c *Client) Search(ctx context.Context, query, prep string, pageSize int) (
 	if pageSize <= 0 || pageSize > 50 {
 		pageSize = 15
 	}
+	query = usdaName(query)
 	// Hai lượt: nguyên liệu cơ bản (Foundation, SR Legacy) riêng một lượt, vì khi trộn chung USDA hay
 	// đẩy món chế biến (Survey/Branded: "Chicken roll", "Dirty rice") lên trước và đẩy nguyên liệu
 	// cơ bản ra khỏi trang kết quả. Lượt 2 lấy Survey (FNDDS) và Branded cho món đóng gói / món Mỹ.
@@ -345,4 +346,22 @@ func missing(p Per100g) []Key {
 		}
 	}
 	return out
+}
+
+// Tên thường gọi (Mỹ) → cách USDA đặt tên, để không ghép nhầm: "bun" trong USDA là "Rolls, hamburger",
+// còn tìm "bun" thì ra "Cinnamon buns, frosted". Chỉ đổi khi cả cụm khớp.
+var usdaNames = map[string]string{
+	"bun": "rolls hamburger", "buns": "rolls hamburger", "burger bun": "rolls hamburger", "hamburger bun": "rolls hamburger",
+	"hot dog bun": "rolls hot dog",
+	"beef patty":  "beef ground patty cooked", "burger patty": "beef ground patty cooked", "hamburger patty": "beef ground patty cooked",
+	"fries": "potatoes french fried", "french fries": "potatoes french fried",
+	"pulled pork": "pork shoulder cooked",
+	"toast":       "bread toasted",
+}
+
+func usdaName(q string) string {
+	if v, ok := usdaNames[strings.ToLower(strings.Join(strings.Fields(q), " "))]; ok {
+		return v
+	}
+	return q
 }

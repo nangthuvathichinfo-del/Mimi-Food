@@ -31,7 +31,7 @@ const en = {
     noneIncluded: "Include at least one ingredient.",
     confirmDish: "Mimi isn't sure about this meal. Please check the name.", alternatives: "Could also be:",
     detected: "Mimi detected:", correct: "Correct", confirmed: "Confirmed", editDish: "Edit",
-    editRow: "Edit ingredient", noMatchShort: "No USDA match yet", cloudCheck: "Not right? Check again with Cloud",
+    editRow: "Edit ingredient", noMatchShort: "No USDA match yet", cloudCheck: "Ask Cloud to double-check",
   },
   result: {
     title: "Food Scan Result", estimated: "Estimated Nutrition", per: "per serving", servings: "Servings", kcal: "Calories", protein: "Protein", carbs: "Carbs", fat: "Fat",
@@ -96,7 +96,7 @@ const vi: typeof en = {
     noneIncluded: "Chọn ít nhất một nguyên liệu.",
     confirmDish: "Mimi chưa chắc về món này. Bạn kiểm tra lại tên món giúp.", alternatives: "Cũng có thể là:",
     detected: "Mimi nhận ra:", correct: "Đúng rồi", confirmed: "Đã xác nhận", editDish: "Sửa",
-    editRow: "Sửa nguyên liệu", noMatchShort: "Chưa ghép USDA", cloudCheck: "Chưa đúng? Nhờ Cloud kiểm tra lại",
+    editRow: "Sửa nguyên liệu", noMatchShort: "Chưa ghép USDA", cloudCheck: "Nhờ Cloud kiểm tra lại",
   },
   result: {
     title: "Kết quả", estimated: "Dinh dưỡng ước tính", per: "mỗi khẩu phần", servings: "Số khẩu phần", kcal: "Năng lượng", protein: "Đạm", carbs: "Tinh bột", fat: "Chất béo",

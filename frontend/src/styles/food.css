@@ -123,3 +123,4 @@
 .food__device > span { flex: 1; min-width: 0; }
 .food__device > svg { flex: none; margin-top: 2px; }
 .food__device .link15 { flex: none; }
+.food__cloud-check { display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; font-size: var(--fs-sm); }

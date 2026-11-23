@@ -95,7 +95,7 @@ export const PORTION_GRAMS: Record<PortionSize, number> = { small: 250, medium: 
  */
 const TYPICAL_GRAMS: [RegExp, number][] = [
   // Gia vị, rau thơm: vài gram. Đứng đầu để "green onion", "black pepper" không rơi vào nhóm rau 60 g.
-  [/\b(garlic|ginger|herb|parsley|cilantro|basil|oregano|thyme|rosemary|dill|mint|chive|scallion|green onion|spring onion|spice|black pepper|chili flake|salt|seasoning|sesame)/, 5],
+  [/\b(garlic|ginger|herb|parsley|cilantro|basil|oregano|thyme|rosemary|dill|mint|chive|scallion|green onion|spring onion|spice|black pepper|chili flake|salt|seasoning|sesame|seeds?)/, 5],
   [/\b(rice|pasta|spaghetti|noodle|quinoa|mashed potato|fries|french fries|potato)/, 150],
   [/\b(chicken|beef|steak|pork|turkey|salmon|fish|tuna|shrimp|tofu|lamb|meatball|patty|sausage)/, 120],
   [/\b(bacon|ham)/, 30],
