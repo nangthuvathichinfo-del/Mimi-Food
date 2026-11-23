@@ -100,3 +100,9 @@
 .food__ideas .food__row > span, .food__ideas .food__row > small { color: var(--ink-soft); }
 .food__idea-n { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 0; font-size: var(--fs-sm); }
 .food__idea-n small { flex-basis: 100%; color: var(--ink-soft); }
+.food__sec { margin: var(--s3) 0 0; font-size: var(--fs-md); color: var(--ink); }
+.food__pick details summary { cursor: pointer; color: var(--primary, #2f5bea); font-size: var(--fs-sm); }
+.food__pick-ing { list-style: none; padding: 0; margin: var(--s2) 0; display: flex; flex-direction: column; gap: 4px; font-size: var(--fs-sm); }
+.food__pick-ing li { display: flex; justify-content: space-between; gap: var(--s2); }
+.food__pick-ing li span:last-child { color: var(--ink-soft); white-space: nowrap; }
+.food__pick-steps { margin: 0 0 var(--s2); padding-left: 1.2em; font-size: var(--fs-sm); display: flex; flex-direction: column; gap: 4px; }

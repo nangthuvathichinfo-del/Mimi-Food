@@ -42,7 +42,10 @@ const en = {
   exec: { local: "On-device", cloud: "Cloud", mock: "Demo data", unknown: "Not run" } as Record<string, string>,
   task: { "image-analysis": "Image analysis", "ingredient-normalization": "Ingredient normalization", "meal-suggestion": "Meal suggestion" } as Record<string, string>,
   ideas: {
-    title: "What should I eat today?", sub: "Tell Mimi your goal and what you like. Mimi suggests up to 3 meals.",
+    title: "What should I eat today?", sub: "Five American meals picked by Mimi, with ingredients, steps and estimated nutrition from USDA.",
+    picks: "Mimi's picks", minutes: (n: number) => `${n} min`, serving: "1 serving", recipe: "Ingredients & steps",
+    nutrition: "Show nutrition (USDA)", fdc: (id: number) => `FDC ${id}`, assumed: "Portions are typical amounts for illustration.",
+    more: "Ask Mimi for more ideas", moreSub: "Tell Mimi your goal and what you like. Mimi suggests up to 3 meals.",
     goal: "Goal", goalPh: "e.g. high protein", prefs: "Preferences (comma separated)", prefsPh: "e.g. Vietnamese food, quick meals",
     avoid: "Avoid (comma separated)", avoidPh: "e.g. peanuts", question: "Your question (optional)", questionPh: "e.g. Something light for dinner",
     recent: (s: string) => `Recent meals Mimi will avoid repeating: ${s}`, noRecent: "No saved meals yet. Scan a meal to give Mimi more context.",
@@ -94,7 +97,10 @@ const vi: typeof en = {
   exec: { local: "Trên máy", cloud: "Cloud", mock: "Dữ liệu mẫu", unknown: "Chưa chạy" },
   task: { "image-analysis": "Phân tích ảnh", "ingredient-normalization": "Chuẩn hóa nguyên liệu", "meal-suggestion": "Gợi ý món" },
   ideas: {
-    title: "Hôm nay ăn gì?", sub: "Cho Mimi biết mục tiêu và khẩu vị. Mimi gợi ý tối đa 3 món.",
+    title: "Hôm nay ăn gì?", sub: "Năm món Mỹ Mimi chọn sẵn, có nguyên liệu, cách làm và dinh dưỡng ước tính từ USDA.",
+    picks: "Mimi chọn sẵn", minutes: (n: number) => `${n} phút`, serving: "1 suất", recipe: "Nguyên liệu và cách làm",
+    nutrition: "Xem dinh dưỡng (USDA)", fdc: (id: number) => `FDC ${id}`, assumed: "Khẩu phần là lượng thường gặp, để minh họa.",
+    more: "Nhờ Mimi gợi ý thêm", moreSub: "Cho Mimi biết mục tiêu và khẩu vị. Mimi gợi ý tối đa 3 món.",
     goal: "Mục tiêu", goalPh: "ví dụ: nhiều đạm", prefs: "Sở thích (cách nhau bằng dấu phẩy)", prefsPh: "ví dụ: món Việt, nấu nhanh",
     avoid: "Tránh (cách nhau bằng dấu phẩy)", avoidPh: "ví dụ: đậu phộng", question: "Câu hỏi (không bắt buộc)", questionPh: "ví dụ: món nhẹ cho bữa tối",
     recent: (s: string) => `Bữa gần đây, Mimi sẽ tránh lặp lại: ${s}`, noRecent: "Chưa có bữa nào được lưu. Quét một bữa để Mimi hiểu bạn hơn.",

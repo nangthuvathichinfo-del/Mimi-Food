@@ -73,11 +73,20 @@ test("Hôm nay ăn gì: gợi ý món và ước tính dinh dưỡng", async ({ 
   await page.getByText("Mở link (bản thử)").click();
   await page.getByRole("link", { name: "Hôm nay ăn gì?" }).click();
   await expect(page.getByText("Sắp ra mắt")).toHaveCount(0);
+  // 5 món chọn sẵn theo tài liệu yêu cầu: nguyên liệu + gram, cách làm, dinh dưỡng USDA khi bấm xem.
+  await expect(page.locator(".food__pick")).toHaveCount(5);
+  const first = page.locator(".food__pick").first();
+  await expect(first).toContainText("Eggs on Toast");
+  await first.getByText("Nguyên liệu và cách làm").click();
+  await expect(first.locator(".food__pick-steps li")).toHaveCount(4);
+  await first.getByRole("button", { name: "Xem dinh dưỡng (USDA)" }).click();
+  await expect(first.locator(".food__idea-n")).toContainText("Năng lượng");
+  await expect(first.locator(".food__pick-ing")).toContainText("FDC 9000001");
   await page.getByPlaceholder("ví dụ: nhiều đạm").fill("high protein");
   await page.getByRole("button", { name: "Gợi ý món" }).click();
   await expect(page.getByText("Chicken & Rice with Broccoli")).toBeVisible();
   await expect(page.locator(".food__exec--mock").first()).toBeVisible();
   await page.getByRole("button", { name: "Ước tính dinh dưỡng (USDA)" }).first().click();
-  await expect(page.locator(".food__idea-n").first()).toContainText("Năng lượng");
+  await expect(page.locator(".food__ideas").nth(1).locator(".food__idea-n").first()).toContainText("Năng lượng");
   expect(errors).toEqual([]);
 });
