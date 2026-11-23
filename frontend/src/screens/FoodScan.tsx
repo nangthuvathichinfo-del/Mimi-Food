@@ -93,14 +93,14 @@ export function FoodScan() {
     }
   }
 
-  async function analyze() {
+  async function analyze(opts?: { cloudOnly?: boolean }) {
     if (!photo) return;
     const id = ++run.current;
     setSaved(false);
     setPhase({ k: "analyzing", stage: "preparing" });
     await prepareOnDevice(); // cử chỉ người dùng: Chrome nạp Gemini Nano nếu có
     try {
-      const a = await analyzeMeal(photo.blob, (stage) => id === run.current && setPhase({ k: "analyzing", stage }));
+      const a = await analyzeMeal(photo.blob, (stage) => id === run.current && setPhase({ k: "analyzing", stage }), opts);
       if (id !== run.current) return;
       setDish(a.draft.suggestedDishName);
       setRows(a.rows);
@@ -187,10 +187,10 @@ export function FoodScan() {
     <MainFrame nav={false}>
       <TopBar title={phase.k === "review" ? ft.review.title : phase.k === "result" ? ft.result.title : ft.pick.title} variant="sub" />
       <div className="food page">
-        {phase.k === "pick" && <Pick photo={photo?.url} notice={notice} onFile={onFile} onAnalyze={analyze} />}
-        {phase.k === "analyzing" && <Analyzing photo={photo?.url} phase={phase} onCancel={reset} onRetry={analyze} onManual={manual} />}
+        {phase.k === "pick" && <Pick photo={photo?.url} notice={notice} onFile={onFile} onAnalyze={() => analyze()} />}
+        {phase.k === "analyzing" && <Analyzing photo={photo?.url} phase={phase} onCancel={reset} onRetry={() => analyze()} onManual={manual} />}
         {phase.k === "review" && (
-          <Review detected={pred?.name ?? dish} dish={dish} setDish={setDish} alts={alts} rows={rows} setRows={setRows} steps={steps} busy={busy} notice={notice} onCalc={() => calculate()} />
+          <Review detected={pred?.name ?? dish} dish={dish} setDish={setDish} alts={alts} rows={rows} setRows={setRows} steps={steps} busy={busy} notice={notice} onCalc={() => calculate()} onCloud={() => analyze({ cloudOnly: true })} />
         )}
         {phase.k === "result" && (
           <Result
@@ -268,10 +268,12 @@ function Analyzing({ photo, phase, onCancel, onRetry, onManual }: { photo?: stri
   );
 }
 
-function Review({ detected, dish, setDish, alts, rows, setRows, steps, busy, notice, onCalc }: {
+function Review({ detected, dish, setDish, alts, rows, setRows, steps, busy, notice, onCalc, onCloud }: {
   detected: string; dish: string; setDish: (s: string) => void; alts: { list: string[]; confirm: boolean }; rows: ReviewRow[]; setRows: (f: (r: ReviewRow[]) => ReviewRow[]) => void;
-  steps: InferenceStep[]; busy: boolean; notice: string | null; onCalc: () => void;
+  steps: InferenceStep[]; busy: boolean; notice: string | null; onCalc: () => void; onCloud: () => void;
 }) {
+  // Kết quả ảnh do Gemini Nano tạo ra: cho người dùng nhờ Cloud phân tích lại (Nano là model nhỏ, có thể đoán theo công thức).
+  const fromNano = [...steps].reverse().find((s) => s.task === "image-analysis")?.execution === "local";
   const [add, setAdd] = useState("");
   const [open, setOpen] = useState<Set<string>>(new Set());
   const toggle = (id: string) => setOpen((o) => { const n = new Set(o); if (n.has(id)) n.delete(id); else n.add(id); return n; });
@@ -304,6 +306,11 @@ function Review({ detected, dish, setDish, alts, rows, setRows, steps, busy, not
             </div>
           )}
         </div>
+      )}
+      {fromNano && (
+        <button type="button" className="btn btn--outline btn--block food__cloud-check" onClick={onCloud}>
+          <Cloud size={18} aria-hidden /> {ft.review.cloudCheck}
+        </button>
       )}
       {alts.confirm && <p className="food__warn" role="status">{ft.review.confirmDish}</p>}
       {dishMode === "edit" && (

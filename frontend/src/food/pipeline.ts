@@ -33,7 +33,7 @@ export class AnalysisError extends Error {
 
 const stepOf = (e: unknown): InferenceStep | null => (e instanceof StepError ? e.step : null);
 
-export async function analyzeMeal(image: Blob, onStage: (s: Stage) => void): Promise<Analysis> {
+export async function analyzeMeal(image: Blob, onStage: (s: Stage) => void, opts?: { cloudOnly?: boolean }): Promise<Analysis> {
   const steps: InferenceStep[] = [];
   onStage("preparing");
   const ai = await foodAI();
@@ -41,7 +41,7 @@ export async function analyzeMeal(image: Blob, onStage: (s: Stage) => void): Pro
   onStage("analyzing");
   let analysis;
   try {
-    const r = await ai.analyzeMealImage(image);
+    const r = await ai.analyzeMealImage(image, opts);
     steps.push(...(r.earlierSteps ?? []), r.step);
     analysis = r.value;
   } catch (e) {

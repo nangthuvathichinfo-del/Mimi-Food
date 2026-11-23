@@ -46,7 +46,7 @@ let normalizeModel: GenerativeModel | null = null;
 let cloudNormalizeModel: GenerativeModel | null = null;
 let suggestModel: GenerativeModel | null = null;
 const models = () => {
-  // FoodResult v1 + prompt food-v1: cùng hợp đồng với app Android (foodResult.ts).
+  // FoodResult v1 + prompt food-v2: cùng hợp đồng với app Android (foodResult.ts).
   analysisModel ??= createHybridModel({ mode: mode(), image: true, jsonSchema: FOOD_RESULT_SCHEMA });
   cloudAnalysisModel ??= createHybridModel({ mode: InferenceMode.ONLY_IN_CLOUD, image: true, jsonSchema: FOOD_RESULT_SCHEMA });
   normalizeModel ??= createHybridModel({ mode: mode(), system: NORMALIZE_SYSTEM, jsonSchema: NORMALIZE_SCHEMA });
@@ -185,6 +185,17 @@ export async function analyzeFood(image: Blob): Promise<StepResult<MealAnalysis>
   return finish(first, earlierSteps, "");
 }
 
+/** S04 "Check again with Cloud": chỉ Gemini Cloud, không qua Nano. */
+export async function analyzeFoodCloud(image: Blob): Promise<StepResult<MealAnalysis>> {
+  const t0 = performance.now();
+  try {
+    return finish(await callFood(models().cloudAnalysisModel, image), [], " · checked again with Cloud");
+  } catch (e) {
+    if (e instanceof StepError) throw e;
+    throw new StepError(step("image-analysis", null, Math.round(performance.now() - t0), e, " · checked again with Cloud"), e);
+  }
+}
+
 function finish(used: { r: HybridResult; food: FoodResult }, earlierSteps: InferenceStep[], note: string): StepResult<MealAnalysis> {
   const value = toMealAnalysis(used.food);
   const st = step("image-analysis", used.r, used.r.ms, value ? undefined : failureMessage(used.food), note);
@@ -204,7 +215,7 @@ export function suggestMealsHybrid(prompt: string, avoid: string[]): Promise<Ste
 
 export const webHybridEngine: FoodAIEngine = {
   name: "web-hybrid",
-  analyzeMealImage: (image) => analyzeFood(image),
+  analyzeMealImage: (image, opts) => (opts?.cloudOnly ? analyzeFoodCloud(image) : analyzeFood(image)),
   async normalizeIngredients(names) {
     const prompt = "Ingredients:\n" + names.map((n, i) => `${i + 1}. ${n}`).join("\n");
     const parse = (j: unknown) => parseNormalized(j, names.length);

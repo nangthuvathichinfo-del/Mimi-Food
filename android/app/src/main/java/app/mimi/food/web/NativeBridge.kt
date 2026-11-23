@@ -5,6 +5,7 @@ import android.util.Base64
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import app.mimi.food.BuildConfig
+import app.mimi.food.ai.AiMode
 import app.mimi.food.ai.AiSettings
 import app.mimi.food.ai.AnalysisFailed
 import app.mimi.food.ai.Attempt
@@ -78,11 +79,15 @@ class NativeBridge(private val ctx: Context, private val web: WebView) {
     )
 
     private suspend fun analyze(payload: String): String {
-        val data = Json.parseToJsonElement(payload).jsonObject["data"]?.jsonPrimitive?.content ?: error("No image data")
+        val obj = Json.parseToJsonElement(payload).jsonObject
+        val data = obj["data"]?.jsonPrimitive?.content ?: error("No image data")
+        // S04 "Check again with Cloud": người dùng yêu cầu Cloud phân tích lại ảnh này.
+        val cloud = obj["cloud"]?.jsonPrimitive?.content == "true"
         val bytes = Base64.decode(data, Base64.DEFAULT)
         val bitmap = Images.fromBytes(bytes) ?: error("This file is not a supported image.")
         val outcome = try {
-            engine.analyze(bitmap, AiSettings.mode, AiSettings.qualityFallback)
+            if (cloud) engine.analyze(bitmap, AiMode.ONLY_IN_CLOUD, false)
+            else engine.analyze(bitmap, AiSettings.mode, AiSettings.qualityFallback)
         } catch (e: AnalysisFailed) {
             e.attempts.forEach { log.attempt("failed", it, Prompts.FOOD_VERSION) }
             throw e

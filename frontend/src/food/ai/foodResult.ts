@@ -1,5 +1,5 @@
 /**
- * FoodResult v1 + prompt food-v1 — hợp đồng CHUNG cho Gemini Nano và Gemini Cloud, trên web và Android
+ * FoodResult v1 + prompt food-v2 — hợp đồng CHUNG cho Gemini Nano và Gemini Cloud, trên web và Android
  * (roadmap 22/11, Stage 2). Bản Android: android/app/src/main/java/app/mimi/food/ai/{FoodResult,Prompts,WebContract}.kt.
  * Đổi ở đây thì đổi cả bên đó, và tăng FOOD_PROMPT_VERSION.
  *
@@ -20,20 +20,19 @@ export type FoodResult = {
 };
 
 export const UNKNOWN = "UNKNOWN";
-export const FOOD_PROMPT_VERSION = "food-v1";
+export const FOOD_PROMPT_VERSION = "food-v2"; // v2 (23/11): nguyên liệu nhìn thấy trước, rồi mới tên món; cấm thêm nguyên liệu "thường có"
 
 export const FOOD_PROMPT = [
-  "Analyze the main food dish in the image.",
-  "Identify:",
-  "- the most likely dish, as a short common English name;",
-  "- up to 3 plausible alternatives only if you are uncertain;",
-  "- visible ingredients only;",
-  "- the estimated portion category for one serving: small, medium or large;",
-  "- whether the user should confirm the result.",
+  "Look at the photo and analyze the main food dish.",
+  "Step 1: list only the ingredients you can actually SEE in the photo, as short generic English names.",
+  "Do not add ingredients just because they are typical for a dish (for example sauces, spreads, pickles or meats you cannot see).",
+  "Step 2: name the most likely dish from those visible ingredients, as a short common English name.",
+  "Give up to 3 plausible alternatives only if you are uncertain.",
+  "Estimate the portion category for one serving: small, medium or large.",
   "If the image is not food, set isFood to false and dishName to UNKNOWN.",
   "If you cannot identify the dish, set dishName to UNKNOWN and needsConfirmation to true.",
-  "If the photo is blurry, dark or shows several dishes, set needsConfirmation to true.",
-  "Do not invent hidden ingredients. Do not estimate calories or nutrition.",
+  "If the photo is blurry, dark, shows several dishes, or you are not sure of the dish, set needsConfirmation to true.",
+  "Do not estimate calories or nutrition.",
   "Return the provided structured schema only.",
 ].join("\n");
 
@@ -42,9 +41,10 @@ export const FOOD_RESULT_SCHEMA = {
   type: "object",
   properties: {
     isFood: { type: "boolean", description: "True if the main subject of the photo is food or a drink" },
+    // Nguyên liệu đứng trước tên món: model tạo JSON theo thứ tự, nên nhìn ảnh trước rồi mới đặt tên (v2).
+    visibleIngredients: { type: "array", items: { type: "string" }, maxItems: 8, description: "Only ingredients you can actually see in the photo, short generic English names" },
     dishName: { type: "string", description: "Most likely dish name in short common English, or UNKNOWN" },
     alternatives: { type: "array", items: { type: "string" }, maxItems: 3, description: "Other plausible dish names when uncertain" },
-    visibleIngredients: { type: "array", items: { type: "string" }, maxItems: 8, description: "Ingredients clearly visible, short generic English names" },
     portionSize: { type: "string", enum: ["small", "medium", "large"], description: "Estimated portion for one serving" },
     needsConfirmation: { type: "boolean", description: "True if the user should confirm or correct the dish" },
   },
