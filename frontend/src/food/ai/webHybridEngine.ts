@@ -219,21 +219,9 @@ export const webHybridEngine: FoodAIEngine = {
   async normalizeIngredients(names) {
     const prompt = "Ingredients:\n" + names.map((n, i) => `${i + 1}. ${n}`).join("\n");
     const parse = (j: unknown) => parseNormalized(j, names.length);
-    if (mode() !== InferenceMode.PREFER_ON_DEVICE) return run("ingredient-normalization", models().normalizeModel, prompt, parse);
-    // Có Nano: thử trên máy, tối đa NORMALIZE_ON_DEVICE_MS (Nano chạy bằng CPU có thể rất chậm),
-    // lỗi hoặc quá giờ mà có mạng thì hỏi Cloud; cả hai lần đều hiện ở S05.
-    try {
-      return await run("ingredient-normalization", models().normalizeModel, prompt, parse, NORMALIZE_ON_DEVICE_MS);
-    } catch (e) {
-      if (!(e instanceof StepError) || !navigator.onLine) throw e;
-      const earlier = { ...e.step, provider: e.step.provider + " · on-device failed, asking Cloud" };
-      try {
-        const r = await run("ingredient-normalization", models().cloudNormalizeModel, prompt, parse);
-        return { ...r, step: { ...r.step, provider: r.step.provider + " · after on-device error" }, earlierSteps: [earlier] };
-      } catch (c) {
-        if (c instanceof StepError) c.earlierSteps.unshift(earlier);
-        throw c;
-      }
-    }
+    // Quyết định 23/11: có mạng thì chuẩn hóa tên bằng Gemini Cloud (1–2 giây; Nano chạy CPU trên PC mất 45 giây+).
+    // Nano chỉ dùng cho bước ảnh. Mất mạng mà có Nano thì vẫn chạy trên máy.
+    if (navigator.onLine || mode() !== InferenceMode.PREFER_ON_DEVICE) return run("ingredient-normalization", models().cloudNormalizeModel, prompt, parse);
+    return run("ingredient-normalization", models().normalizeModel, prompt, parse, NORMALIZE_ON_DEVICE_MS);
   },
 };
