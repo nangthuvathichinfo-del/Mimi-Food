@@ -21,11 +21,13 @@ export type Normalized = { searchName: string; preparationState: DraftIngredient
 /** `earlierSteps`: các lần gọi trước lần dùng kết quả (ví dụ Nano không chắc rồi Cloud), để S05 hiện đủ. */
 export type StepResult<T> = { value: T; step: InferenceStep; earlierSteps?: InferenceStep[] };
 
+export type AnalyzeOpts = { cloudOnly?: boolean; draft?: { dishName: string; ingredients: string[] } };
+
 export interface FoodAIEngine {
   readonly name: string;
   /** Ảnh món ăn → tên món + nguyên liệu dự đoán (chưa phải số liệu dinh dưỡng). */
-  /** opts.cloudOnly: người dùng bấm "Check again with Cloud" ở S04, bỏ qua Nano. */
-  analyzeMealImage(image: Blob, opts?: { cloudOnly?: boolean }): Promise<StepResult<MealAnalysis>>;
+  /** opts.cloudOnly: người dùng bấm "Ask Cloud to double-check" ở S04; opts.draft: bản nháp của Nano để Cloud sửa. */
+  analyzeMealImage(image: Blob, opts?: AnalyzeOpts): Promise<StepResult<MealAnalysis>>;
   /** Chuẩn hóa tên nguyên liệu để tra USDA (tên tiếng Anh ngắn + raw/cooked). */
   normalizeIngredients(names: string[], signal?: AbortSignal): Promise<StepResult<Normalized>>;
 }

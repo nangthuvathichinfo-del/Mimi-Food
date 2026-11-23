@@ -2,7 +2,7 @@
  * Luồng Scan Food: ảnh → AI (local/cloud) → chuẩn hóa (local khi được) → ghép USDA → người dùng xác nhận.
  * Tiến trình báo theo trạng thái thật của từng bước (S03), không giả lập.
  */
-import { foodAI } from "./ai/engine";
+import { foodAI, type AnalyzeOpts } from "./ai/engine";
 import { StepError } from "./ai/webHybridEngine";
 import { friendlyAIError } from "./ai/errors";
 import { searchFoods } from "./nutritionApi";
@@ -33,7 +33,7 @@ export class AnalysisError extends Error {
 
 const stepOf = (e: unknown): InferenceStep | null => (e instanceof StepError ? e.step : null);
 
-export async function analyzeMeal(image: Blob, onStage: (s: Stage) => void, opts?: { cloudOnly?: boolean }): Promise<Analysis> {
+export async function analyzeMeal(image: Blob, onStage: (s: Stage) => void, opts?: AnalyzeOpts): Promise<Analysis> {
   const steps: InferenceStep[] = [];
   onStage("preparing");
   const ai = await foodAI();

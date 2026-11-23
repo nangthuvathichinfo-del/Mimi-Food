@@ -36,6 +36,25 @@ export const FOOD_PROMPT = [
   "Return the provided structured schema only.",
 ].join("\n");
 
+/**
+ * Cloud kiểm tra bản nháp của Nano (yêu cầu 23/11): vẫn gửi ảnh (Cloud cần nhìn ảnh mới sửa được), kèm kết quả
+ * Nano để Cloud sửa thay vì phân tích lại từ đầu. Cùng schema FoodResult v1.
+ */
+export function verifyPrompt(draft: { dishName: string; ingredients: string[] }): string {
+  return [
+    "An on-device model made this draft for the photo:",
+    `- dish: ${draft.dishName.slice(0, 120) || UNKNOWN}`,
+    `- visible ingredients: ${draft.ingredients.slice(0, 12).map((x) => x.slice(0, 60)).join(", ") || "(none)"}`,
+    "Check the draft against the photo and correct it:",
+    "- keep ingredients that are really visible;",
+    "- remove ingredients that are not visible (do not keep ingredients just because they are typical for the dish);",
+    "- add clearly visible ingredients that are missing;",
+    "- fix the dish name if needed.",
+    "Then return the full result for the photo with the same rules:",
+    FOOD_PROMPT,
+  ].join("\n");
+}
+
 /** JSON Schema dùng cho cả Prompt API (responseConstraint) và Gemini Cloud (responseJsonSchema). */
 export const FOOD_RESULT_SCHEMA = {
   type: "object",

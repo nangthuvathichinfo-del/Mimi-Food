@@ -11,6 +11,7 @@ import { compressReceiptImage } from "../lib/image";
 import { useAuth } from "../lib/auth";
 import { analyzeMeal, AnalysisError, manualRow, type ReviewRow, type Stage } from "../food/pipeline";
 import { prepareOnDevice } from "../food/ai/webHybridEngine";
+import type { AnalyzeOpts } from "../food/ai/engine";
 import { checkDevice, currentDevice, recordOnDevice, typicalSeconds, type FoodDevice } from "../food/device";
 import { calculateNutrition, searchFoods, type CalcOut } from "../food/nutritionApi";
 import { saveMeal, thumbnail } from "../food/history";
@@ -99,7 +100,9 @@ export function FoodScan() {
     }
   }
 
-  async function analyze(opts?: { cloudOnly?: boolean }) {
+  async function analyze(opts?: AnalyzeOpts) {
+    // Nhờ Cloud kiểm tra: giữ lại lần Nano trước đó để S05 hiện đủ đường đi (Nano → Cloud).
+    const prior = opts?.cloudOnly ? steps.filter((x) => x.task === "image-analysis") : [];
     if (!photo) return;
     const id = ++run.current;
     setSaved(false);
@@ -110,7 +113,7 @@ export function FoodScan() {
       if (id !== run.current) return;
       setDish(a.draft.suggestedDishName);
       setRows(a.rows);
-      setSteps(a.draft.inferenceSteps);
+      setSteps([...prior.map((x) => ({ ...x, provider: x.provider + " · draft sent to Cloud" })), ...a.draft.inferenceSteps]);
       setAlts({ list: a.alternatives, confirm: a.needsConfirmation });
       const img = [...a.draft.inferenceSteps].reverse().find((x) => x.task === "image-analysis");
       if (!native && img?.execution === "local") setDevice(recordOnDevice(img.durationMs));
@@ -198,7 +201,7 @@ export function FoodScan() {
         {phase.k === "pick" && <Pick photo={photo?.url} notice={notice} onFile={onFile} onAnalyze={() => analyze()} device={device} onRecheck={recheck} />}
         {phase.k === "analyzing" && <Analyzing photo={photo?.url} phase={phase} onCancel={reset} onRetry={() => analyze()} onManual={manual} />}
         {phase.k === "review" && (
-          <Review detected={pred?.name ?? dish} dish={dish} setDish={setDish} alts={alts} rows={rows} setRows={setRows} steps={steps} busy={busy} notice={notice} onCalc={() => calculate()} onCloud={() => analyze({ cloudOnly: true })} />
+          <Review detected={pred?.name ?? dish} dish={dish} setDish={setDish} alts={alts} rows={rows} setRows={setRows} steps={steps} busy={busy} notice={notice} onCalc={() => calculate()} onCloud={() => analyze({ cloudOnly: true, draft: pred ? { dishName: pred.name, ingredients: pred.ingredients } : undefined })} />
         )}
         {phase.k === "result" && (
           <Result

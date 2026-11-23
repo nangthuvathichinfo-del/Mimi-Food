@@ -8,10 +8,10 @@
 import type { GenerativeModel } from "firebase/ai";
 import { CLOUD_MODEL, InferenceMode, createHybridModel, imagePart, runHybrid, type HybridResult } from "../../hybrid/hybridModel";
 import type { DraftIngredient, InferenceStep } from "../types";
-import type { FoodAIEngine, MealAnalysis, Normalized, StepResult } from "./engine";
+import type { AnalyzeOpts, FoodAIEngine, MealAnalysis, Normalized, StepResult } from "./engine";
 import { friendlyAIError } from "./errors";
 import { SUGGEST_SCHEMA, parseSuggestions, type MealSuggestion } from "./suggest";
-import { FOOD_PROMPT, FOOD_RESULT_SCHEMA, failureMessage, parseFoodResult, qualityReason, toMealAnalysis, type FoodResult } from "./foodResult";
+import { FOOD_PROMPT, FOOD_RESULT_SCHEMA, verifyPrompt, failureMessage, parseFoodResult, qualityReason, toMealAnalysis, type FoodResult } from "./foodResult";
 
 const NANO = "Gemini Nano (Chrome Prompt API)";
 const PROVIDER = "Firebase AI Logic";
@@ -132,8 +132,8 @@ function withTimeout<T>(p: Promise<T>, ms = AI_TIMEOUT_MS): Promise<T> {
   });
 }
 
-async function callFood(model: GenerativeModel, image: Blob): Promise<{ r: HybridResult; food: FoodResult }> {
-  const parts = [FOOD_PROMPT, await imagePart(image)];
+async function callFood(model: GenerativeModel, image: Blob, prompt = FOOD_PROMPT): Promise<{ r: HybridResult; food: FoodResult }> {
+  const parts = [prompt, await imagePart(image)];
   const r = await withTimeout(runHybrid(model, parts));
   return { r, food: parseFoodResult(JSON.parse(r.text)) };
 }
@@ -149,10 +149,11 @@ export async function analyzeFood(image: Blob): Promise<StepResult<MealAnalysis>
   const t0 = performance.now();
   const earlierSteps: InferenceStep[] = [];
   const canEscalate = () => mode() === InferenceMode.PREFER_ON_DEVICE && navigator.onLine;
-  const askCloud = async (why: string) => {
+  const askCloud = async (why: string, draft?: FoodResult) => {
     const t1 = performance.now();
     try {
-      return await callFood(models().cloudAnalysisModel, image);
+      // Có bản nháp của Nano thì Cloud sửa bản nháp đó thay vì phân tích lại từ đầu.
+      return await callFood(models().cloudAnalysisModel, image, draft ? verifyPrompt({ dishName: draft.dishName, ingredients: draft.visibleIngredients }) : FOOD_PROMPT);
     } catch (e) {
       throw new StepError(step("image-analysis", null, Math.round(performance.now() - t1), e, ` · Cloud after on-device ${why}`), e, earlierSteps);
     }
@@ -175,7 +176,7 @@ export async function analyzeFood(image: Blob): Promise<StepResult<MealAnalysis>
     // Nano chạy nhưng kết quả chưa dùng được: ghi lại rồi hỏi Cloud.
     earlierSteps.push(step("image-analysis", first.r, first.r.ms, undefined, ` · result unusable (${reason}), asking Cloud`));
     try {
-      return finish(await askCloud("unsure"), earlierSteps, " · quality fallback");
+      return finish(await askCloud("unsure", first.food), earlierSteps, " · Cloud reviewed on-device draft");
     } catch (e) {
       // Cloud lỗi: dùng kết quả Nano nếu còn dùng được (S04 vẫn hỏi người dùng xác nhận).
       if (!(e instanceof StepError) || !toMealAnalysis(first.food)) throw e;
@@ -185,11 +186,11 @@ export async function analyzeFood(image: Blob): Promise<StepResult<MealAnalysis>
   return finish(first, earlierSteps, "");
 }
 
-/** S04 "Check again with Cloud": chỉ Gemini Cloud, không qua Nano. */
-export async function analyzeFoodCloud(image: Blob): Promise<StepResult<MealAnalysis>> {
+/** S04 "Ask Cloud to double-check": chỉ Gemini Cloud; có bản nháp của Nano thì Cloud sửa bản nháp đó. */
+export async function analyzeFoodCloud(image: Blob, draft?: AnalyzeOpts["draft"]): Promise<StepResult<MealAnalysis>> {
   const t0 = performance.now();
   try {
-    return finish(await callFood(models().cloudAnalysisModel, image), [], " · checked again with Cloud");
+    return finish(await callFood(models().cloudAnalysisModel, image, draft ? verifyPrompt(draft) : FOOD_PROMPT), [], draft ? " · Cloud reviewed on-device draft" : " · checked again with Cloud");
   } catch (e) {
     if (e instanceof StepError) throw e;
     throw new StepError(step("image-analysis", null, Math.round(performance.now() - t0), e, " · checked again with Cloud"), e);
@@ -215,7 +216,7 @@ export function suggestMealsHybrid(prompt: string, avoid: string[]): Promise<Ste
 
 export const webHybridEngine: FoodAIEngine = {
   name: "web-hybrid",
-  analyzeMealImage: (image, opts) => (opts?.cloudOnly ? analyzeFoodCloud(image) : analyzeFood(image)),
+  analyzeMealImage: (image, opts) => (opts?.cloudOnly ? analyzeFoodCloud(image, opts.draft) : analyzeFood(image)),
   async normalizeIngredients(names) {
     const prompt = "Ingredients:\n" + names.map((n, i) => `${i + 1}. ${n}`).join("\n");
     const parse = (j: unknown) => parseNormalized(j, names.length);
