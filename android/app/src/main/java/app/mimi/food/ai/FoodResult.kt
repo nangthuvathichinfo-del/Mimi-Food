@@ -23,7 +23,7 @@ data class FoodResult(
     val dishName: String,
     @Guide(description = "Other plausible dish names when uncertain, otherwise empty", maxItems = 3)
     val alternatives: List<String>,
-    @Guide(description = "Ingredients clearly visible in the photo, short generic English names", maxItems = 8)
+    @Guide(description = "Ingredients clearly visible in the photo, short specific English food names", maxItems = 8)
     val visibleIngredients: List<String>,
     @Guide(description = "Estimated portion for one serving")
     val portionSize: PortionSize,

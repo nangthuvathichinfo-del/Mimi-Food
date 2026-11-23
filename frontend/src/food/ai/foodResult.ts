@@ -20,11 +20,11 @@ export type FoodResult = {
 };
 
 export const UNKNOWN = "UNKNOWN";
-export const FOOD_PROMPT_VERSION = "food-v2"; // v2 (23/11): nguyên liệu nhìn thấy trước, rồi mới tên món; cấm thêm nguyên liệu "thường có"
+export const FOOD_PROMPT_VERSION = "food-v3"; // v3 (23/11): tên nguyên liệu cụ thể (rice noodles, basil…), cấm tên mơ hồ. v2: nguyên liệu nhìn thấy trước, cấm thêm nguyên liệu "thường có"
 
 export const FOOD_PROMPT = [
   "Look at the photo and analyze the main food dish.",
-  "Step 1: list only the ingredients you can actually SEE in the photo, as short generic English names.",
+  "Step 1: list only the ingredients you can actually SEE in the photo, as short specific English food names a nutrition database would use (for example 'rice noodles', 'beef brisket', 'red chili pepper', 'onion', 'basil'), never vague words like 'noodles', 'green leaves' or 'vegetable'.",
   "Do not add ingredients just because they are typical for a dish (for example sauces, spreads, pickles or meats you cannot see).",
   "Step 2: name the most likely dish from those visible ingredients, as a short common English name.",
   "Give up to 3 plausible alternatives only if you are uncertain.",
@@ -49,6 +49,7 @@ export function verifyPrompt(draft: { dishName: string; ingredients: string[] })
     "- keep ingredients that are really visible;",
     "- remove ingredients that are not visible (do not keep ingredients just because they are typical for the dish);",
     "- add clearly visible ingredients that are missing;",
+    "- replace vague names (noodles, green leaves, vegetable) with the specific food you see;",
     "- fix the dish name if needed.",
     "Then return the full result for the photo with the same rules:",
     FOOD_PROMPT,
@@ -61,7 +62,7 @@ export const FOOD_RESULT_SCHEMA = {
   properties: {
     isFood: { type: "boolean", description: "True if the main subject of the photo is food or a drink" },
     // Nguyên liệu đứng trước tên món: model tạo JSON theo thứ tự, nên nhìn ảnh trước rồi mới đặt tên (v2).
-    visibleIngredients: { type: "array", items: { type: "string" }, maxItems: 8, description: "Only ingredients you can actually see in the photo, short generic English names" },
+    visibleIngredients: { type: "array", items: { type: "string" }, maxItems: 8, description: "Only ingredients you can actually see in the photo, short specific English food names" },
     dishName: { type: "string", description: "Most likely dish name in short common English, or UNKNOWN" },
     alternatives: { type: "array", items: { type: "string" }, maxItems: 3, description: "Other plausible dish names when uncertain" },
     portionSize: { type: "string", enum: ["small", "medium", "large"], description: "Estimated portion for one serving" },
@@ -115,6 +116,8 @@ export const PORTION_GRAMS: Record<PortionSize, number> = { small: 250, medium: 
 const TYPICAL_GRAMS: [RegExp, number][] = [
   // Gia vị, rau thơm: vài gram. Đứng đầu để "green onion", "black pepper" không rơi vào nhóm rau 60 g.
   [/\b(garlic|ginger|herb|parsley|cilantro|basil|oregano|thyme|rosemary|dill|mint|chive|scallion|green onion|spring onion|spice|black pepper|chili flake|salt|seasoning|sesame|seeds?)/, 5],
+  [/\b(chili|chile|jalape)/, 10],
+  [/\b(broth|stock|soup)/, 250],
   [/\b(rice|pasta|spaghetti|noodle|quinoa|mashed potato|fries|french fries|potato)/, 150],
   [/\b(chicken|beef|steak|pork|turkey|salmon|fish|tuna|shrimp|tofu|lamb|meatball|patty|sausage)/, 120],
   [/\b(bacon|ham)/, 30],

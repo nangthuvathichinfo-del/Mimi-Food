@@ -157,7 +157,7 @@ func Rank(cs []Candidate, query, prep string) []Candidate {
 	return cs
 }
 
-var processedWords = []string{"cured", "corned", "canned", "frosted", "sweetened", "candied", "breaded", "dehydrated", "powder", "baby food", "infant", "imitation", "frozen dinner"}
+var processedWords = []string{"cured", "corned", "canned", "frosted", "sweetened", "candied", "breaded", "dehydrated", "powder", "baby food", "babyfood", "toddler", "infant", "imitation", "frozen dinner"}
 
 func words(s string) map[string]bool {
 	out := map[string]bool{}
