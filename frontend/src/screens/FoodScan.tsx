@@ -341,6 +341,9 @@ function Review({ detected, dish, setDish, alts, rows, setRows, steps, busy, not
         </button>
       )}
       {alts.confirm && <p className="food__warn" role="status">{ft.review.confirmDish}</p>}
+      {steps.length > 0 && !steps.some((x) => x.task === "ingredient-normalization" && x.status === "ok") && (
+        <p className="food__warn" role="status">{ft.review.normalizeFailed}</p>
+      )}
       {dishMode === "edit" && (
         <label className="food__field">
           <span>{ft.review.dish}</span>
