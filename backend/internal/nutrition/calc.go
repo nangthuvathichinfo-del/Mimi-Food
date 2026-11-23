@@ -131,6 +131,19 @@ func Rank(cs []Candidate, query, prep string) []Candidate {
 				s -= 15
 			}
 		}
+		// Phần tên đầu (trước dấu phẩy đầu tiên) là "thứ gì": "Rice, white, cooked" khớp "rice";
+		// "Dirty rice" hay "Chicken roll" thêm chữ lạ vào phần đầu nên là món khác, bị trừ điểm.
+		head := words(strings.SplitN(d, ",", 2)[0])
+		extra := 0
+		for w := range head {
+			if !qWords[w] {
+				extra++
+			}
+		}
+		if extra > 3 {
+			extra = 3
+		}
+		s -= 6 * extra
 		s -= 5 * len(c.Missing)
 		c.Score = s
 	}

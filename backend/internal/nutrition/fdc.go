@@ -138,20 +138,24 @@ func (c *Client) Search(ctx context.Context, query, prep string, pageSize int) (
 	if pageSize <= 0 || pageSize > 50 {
 		pageSize = 15
 	}
-	q := url.Values{}
-	q.Set("query", query)
-	q.Set("pageSize", strconv.Itoa(pageSize))
-	// Branded để sau cùng; vẫn lấy để món đóng gói có kết quả.
-	q.Add("dataType", "Foundation")
-	q.Add("dataType", "SR Legacy")
-	q.Add("dataType", "Survey (FNDDS)")
-	q.Add("dataType", "Branded")
-	var raw searchResponse
-	if err := c.get(ctx, "/foods/search?"+q.Encode(), &raw); err != nil {
+	// Hai lượt: nguyên liệu cơ bản (Foundation, SR Legacy) riêng một lượt, vì khi trộn chung USDA hay
+	// đẩy món chế biến (Survey/Branded: "Chicken roll", "Dirty rice") lên trước và đẩy nguyên liệu
+	// cơ bản ra khỏi trang kết quả. Lượt 2 lấy Survey (FNDDS) và Branded cho món đóng gói / món Mỹ.
+	var basic searchResponse
+	if err := c.get(ctx, "/foods/search?"+searchQuery(query, pageSize, "Foundation", "SR Legacy"), &basic); err != nil {
 		return c.searchFromSnapshot(ctx, query, prep, err)
 	}
-	out := make([]Candidate, 0, len(raw.Foods))
-	for _, f := range raw.Foods {
+	var other searchResponse
+	if err := c.get(ctx, "/foods/search?"+searchQuery(query, pageSize, "Survey (FNDDS)", "Branded"), &other); err != nil {
+		other.Foods = nil // lượt phụ lỗi: vẫn trả nguyên liệu cơ bản
+	}
+	seen := map[int64]bool{}
+	out := make([]Candidate, 0, len(basic.Foods)+len(other.Foods))
+	for _, f := range append(basic.Foods, other.Foods...) {
+		if seen[f.FDCID] {
+			continue
+		}
+		seen[f.FDCID] = true
 		per, from := fromSearch(f.FoodNutrients)
 		out = append(out, Candidate{
 			FDCID: f.FDCID, Description: f.Description, DataType: f.DataType, Brand: f.BrandOwner,
@@ -163,6 +167,16 @@ func (c *Client) Search(ctx context.Context, query, prep string, pageSize int) (
 		_ = c.snap.PutSearch(ctx, SearchKey(query, prep), ranked, c.clock().UTC()) // lưu bản sao, lỗi thì bỏ qua
 	}
 	return ranked, nil
+}
+
+func searchQuery(query string, pageSize int, dataTypes ...string) string {
+	q := url.Values{}
+	q.Set("query", query)
+	q.Set("pageSize", strconv.Itoa(pageSize))
+	for _, d := range dataTypes {
+		q.Add("dataType", d)
+	}
+	return q.Encode()
 }
 
 // Food đọc chi tiết theo fdcId (có cache).
