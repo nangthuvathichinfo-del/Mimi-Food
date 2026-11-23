@@ -52,13 +52,23 @@ const models = () => {
   return { analysisModel, cloudAnalysisModel, normalizeModel };
 };
 
-/** Gọi khi người dùng bấm (cử chỉ người dùng): Chrome tải / nạp Gemini Nano. Không có Nano thì bỏ qua. */
-export async function prepareOnDevice(onProgress?: (p: number) => void): Promise<void> {
+/** Chờ Nano nạp tối đa chừng này rồi đi tiếp; Chrome vẫn tải tiếp ở nền, các bước chạy Cloud cho tới khi Nano sẵn sàng. */
+export const PREPARE_WAIT_MS = 3_000;
+
+/**
+ * Gọi khi người dùng bấm (cử chỉ người dùng): Chrome tải / nạp Gemini Nano. Không có Nano thì bỏ qua.
+ * Không bao giờ chặn quá PREPARE_WAIT_MS: trên máy chưa tải model (hoặc không đủ cấu hình) lời gọi này có thể chờ rất lâu.
+ */
+export async function prepareOnDevice(onProgress?: (p: number) => void, waitMs = PREPARE_WAIT_MS): Promise<void> {
   if (!isGoogleChrome()) return;
+  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    await models().analysisModel.initializeDeviceModel(onProgress);
+    const init = models().analysisModel.initializeDeviceModel(onProgress).catch(() => undefined);
+    await Promise.race([init, new Promise<void>((r) => { timer = setTimeout(r, waitMs); })]);
   } catch {
     /* không tải được: các bước sẽ chạy cloud */
+  } finally {
+    clearTimeout(timer);
   }
 }
 
