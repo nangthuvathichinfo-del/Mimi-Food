@@ -34,8 +34,13 @@ test("Scan Food: chọn luồng, sửa nguyên liệu, tính dinh dưỡng, lưu
   await expect(page.getByText("Mimi nhận ra:")).toBeVisible();
   await page.getByRole("button", { name: "Đúng rồi" }).click();
   await expect(page.getByRole("button", { name: "Đã xác nhận" })).toBeVisible();
-  const butter = page.locator(".food__row").filter({ has: page.locator('input[value="Butter"]') });
-  await expect(butter.getByText("Xác nhận giúp")).toBeVisible();
+  const row = (name: string) => page.locator(".food__row").filter({ has: page.locator(".food__line-main b", { hasText: new RegExp(`^${name}$`) }) });
+  const butter = row("Butter");
+  await expect(butter).toContainText("Xác nhận giúp");
+  // Mỗi nguyên liệu một dòng; bấm Sửa mới mở ô tên và bản ghi USDA.
+  await expect(butter.locator(".food__usda")).toHaveCount(0);
+  await butter.getByRole("button", { name: /^Sửa nguyên liệu/ }).click();
+  await expect(butter.locator(".food__usda")).toBeVisible();
   await expect(butter.locator("input[type=checkbox]")).not.toBeChecked();
   await page.getByRole("button", { name: "Tính dinh dưỡng" }).click();
 
@@ -46,7 +51,7 @@ test("Scan Food: chọn luồng, sửa nguyên liệu, tính dinh dưỡng, lưu
 
   // Sửa gram thì tính lại (AC03): bánh mì 60 → 30 g
   await page.getByRole("button", { name: "Sửa nguyên liệu" }).click();
-  const toast = page.locator(".food__row").filter({ has: page.locator('input[value="Toast"]') });
+  const toast = row("Toast");
   await toast.locator('input[type="number"]').fill("30");
   await page.getByRole("button", { name: "Tính dinh dưỡng" }).click();
   await expect(page.locator(".food__card--kcal b")).toHaveText("399 kcal");

@@ -106,3 +106,13 @@
 .food__pick-ing li { display: flex; justify-content: space-between; gap: var(--s2); }
 .food__pick-ing li span:last-child { color: var(--ink-soft); white-space: nowrap; }
 .food__pick-steps { margin: 0 0 var(--s2); padding-left: 1.2em; font-size: var(--fs-sm); display: flex; flex-direction: column; gap: 4px; }
+/* S04: mỗi nguyên liệu một dòng (tên · USDA · gram · sửa), bấm sửa mới mở phần chỉnh */
+.food__row--line { padding: var(--s2) var(--s3); gap: var(--s2); }
+.food__line { display: flex; align-items: center; gap: var(--s2); }
+.food__line > input[type=checkbox] { width: 20px; height: 20px; flex: none; }
+.food__line-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.food__line-main b { color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.food__line-main small { color: var(--ink-soft); font-size: var(--fs-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.food__line-main .food__line-warn { color: var(--warn, #b45309); }
+.food__line .food__grams input { width: 64px; }
+.food__line-edit { display: flex; flex-direction: column; gap: var(--s2); border-top: 1px solid rgb(27 37 89 / 8%); padding-top: var(--s2); }

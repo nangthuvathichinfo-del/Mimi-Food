@@ -4,7 +4,7 @@
  */
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Camera, Check, ChevronRight, Cpu, Cloud, History, ImagePlus, Loader2, Plus, Receipt, Trash2, Utensils, X } from "lucide-react";
+import { Camera, Check, ChevronRight, ChevronUp, Cpu, Cloud, History, ImagePlus, Loader2, Pencil, Plus, Receipt, Trash2, Utensils, X } from "lucide-react";
 import { MainFrame, TopBar } from "../components/AppShell";
 import { ft } from "../i18n/food";
 import { compressReceiptImage } from "../lib/image";
@@ -269,6 +269,8 @@ function Review({ detected, dish, setDish, alts, rows, setRows, steps, busy, not
   steps: InferenceStep[]; busy: boolean; notice: string | null; onCalc: () => void;
 }) {
   const [add, setAdd] = useState("");
+  const [open, setOpen] = useState<Set<string>>(new Set());
+  const toggle = (id: string) => setOpen((o) => { const n = new Set(o); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   // Stage 9: "Mimi detected: … [✓ Correct] [Edit]". AI chưa chắc thì mở sẵn phần sửa.
   const [dishMode, setDishMode] = useState<"ask" | "correct" | "edit">(alts.confirm || !detected ? "edit" : "ask");
   const patch = (id: string, p: Partial<ReviewRow>) => setRows((rs) => rs.map((r) => (r.id === id ? { ...r, ...p } : r)));
@@ -316,41 +318,61 @@ function Review({ detected, dish, setDish, alts, rows, setRows, steps, busy, not
       )}
       <p className="food__tip">{ft.review.aiHint}</p>
       <ul className="food__rows">
-        {rows.map((r) => (
-          <li key={r.id} className={r.include ? "food__row" : "food__row food__row--off"}>
-            <div className="food__row-top">
-              <input className="food__name" aria-label="Ingredient" value={r.displayName} onChange={(e) => patch(r.id, { displayName: e.target.value, searchName: e.target.value })} />
+        {rows.map((r) => {
+          // S04 wireframe: [tên | USDA match | gram | sửa] một dòng; bấm Sửa mới mở phần chỉnh tên / bản ghi USDA.
+          const isOpen = open.has(r.id) || !r.fdc;
+          return (
+          <li key={r.id} className={(r.include ? "food__row" : "food__row food__row--off") + " food__row--line"}>
+            <div className="food__line">
+              {r.needsConfirmation && (
+                <input type="checkbox" aria-label={`${ft.review.include}: ${r.displayName}`} checked={r.include} onChange={(e) => patch(r.id, { include: e.target.checked })} />
+              )}
+              <div className="food__line-main">
+                <b>{r.displayName || "—"}</b>
+                <small className={r.fdc ? "" : "food__line-warn"}>
+                  {r.fdc ? `${short(r.fdc.description)} · FDC ${r.fdc.fdc_id}` : (r.matchError ?? ft.review.noMatchShort)}
+                  {r.needsConfirmation ? ` · ${ft.review.pleaseConfirm}` : ""}
+                </small>
+              </div>
               <label className="food__grams">
-                <input type="number" inputMode="decimal" min={0} max={5000} value={r.estimatedGrams}
+                <input type="number" inputMode="decimal" min={0} max={5000} value={r.estimatedGrams} aria-label={`${ft.review.grams}: ${r.displayName}`}
                   onChange={(e) => patch(r.id, { estimatedGrams: Math.max(0, Math.min(5000, Number(e.target.value) || 0)) })} />
                 <span>{ft.review.grams}</span>
               </label>
-              <button type="button" className="icon-btn" aria-label={ft.review.remove} onClick={() => setRows((rs) => rs.filter((x) => x.id !== r.id))}><Trash2 size={18} aria-hidden /></button>
+              <button type="button" className="icon-btn" aria-expanded={isOpen} aria-label={`${ft.review.editRow}: ${r.displayName}`} onClick={() => toggle(r.id)}>
+                {isOpen ? <ChevronUp size={18} aria-hidden /> : <Pencil size={18} aria-hidden />}
+              </button>
             </div>
-            <div className="food__row-meta">
-              {r.needsConfirmation && (
-                <label className="food__confirm">
-                  <input type="checkbox" checked={r.include} onChange={(e) => patch(r.id, { include: e.target.checked })} /> {ft.review.pleaseConfirm}
-                </label>
-              )}
-              <span className="food__prep">{ft.review.prep[r.preparationState]}</span>
-              {typeof r.confidence === "number" && <span className="food__conf">{ft.review.confidence(Math.round(r.confidence * 100))}</span>}
-            </div>
-            {r.candidates.length > 0 ? (
-              <label className="food__usda">
-                <span>{ft.review.usda}</span>
-                <select value={r.fdc?.fdc_id ?? ""} onChange={(e) => patch(r.id, { fdc: r.candidates.find((c) => c.fdc_id === Number(e.target.value)) })}>
-                  {r.candidates.map((c) => (
-                    <option key={c.fdc_id} value={c.fdc_id}>{c.description} · {c.data_type} · FDC {c.fdc_id}</option>
-                  ))}
-                </select>
-              </label>
-            ) : (
-              <p className="food__warn">{r.matchError ?? ft.review.noMatch}</p>
+            {isOpen && (
+              <div className="food__line-edit">
+                <div className="food__row-top">
+                  <input className="food__name" aria-label="Ingredient" value={r.displayName} onChange={(e) => patch(r.id, { displayName: e.target.value, searchName: e.target.value })} />
+                  <button type="button" className="icon-btn" aria-label={ft.review.remove} onClick={() => setRows((rs) => rs.filter((x) => x.id !== r.id))}><Trash2 size={18} aria-hidden /></button>
+                </div>
+                {(r.preparationState !== "unknown" || typeof r.confidence === "number") && (
+                  <div className="food__row-meta">
+                    {r.preparationState !== "unknown" && <span className="food__prep">{ft.review.prep[r.preparationState]}</span>}
+                    {typeof r.confidence === "number" && <span className="food__conf">{ft.review.confidence(Math.round(r.confidence * 100))}</span>}
+                  </div>
+                )}
+                {r.candidates.length > 0 ? (
+                  <label className="food__usda">
+                    <span>{ft.review.usda}</span>
+                    <select value={r.fdc?.fdc_id ?? ""} onChange={(e) => patch(r.id, { fdc: r.candidates.find((c) => c.fdc_id === Number(e.target.value)) })}>
+                      {r.candidates.map((c) => (
+                        <option key={c.fdc_id} value={c.fdc_id}>{c.description} · {c.data_type} · FDC {c.fdc_id}</option>
+                      ))}
+                    </select>
+                  </label>
+                ) : (
+                  <p className="food__warn">{r.matchError ?? ft.review.noMatch}</p>
+                )}
+                <button type="button" className="link15" onClick={() => research(r)}>{ft.review.search}</button>
+              </div>
             )}
-            <button type="button" className="link15" onClick={() => research(r)}>{ft.review.search}</button>
           </li>
-        ))}
+          );
+        })}
       </ul>
       <form className="food__add" onSubmit={(e) => { e.preventDefault(); const n = add.trim(); if (!n) return; const row = manualRow(n); setRows((rs) => [...rs, row]); setAdd(""); void research(row); }}>
         <input value={add} onChange={(e) => setAdd(e.target.value)} placeholder={ft.review.addPh} aria-label={ft.review.add} />
@@ -363,6 +385,9 @@ function Review({ detected, dish, setDish, alts, rows, setRows, steps, busy, not
     </>
   );
 }
+
+/** Tên bản ghi USDA rút gọn cho dòng nguyên liệu: 3 phần đầu, tối đa 30 ký tự để FDC ID vẫn hiện. */
+const short = (d: string) => { const t = d.split(",").slice(0, 3).join(",").trim(); return t.length > 30 ? t.slice(0, 29) + "…" : t; };
 
 const fmt = (v: number | undefined, unit: string) => (v === undefined ? "—" : `${unit === "kcal" ? Math.round(v) : v.toFixed(1)} ${unit}`);
 const LABEL: Record<NutrientKey, string> = { kcal: ft.result.kcal, protein_g: ft.result.protein, carbs_g: ft.result.carbs, fat_g: ft.result.fat };
