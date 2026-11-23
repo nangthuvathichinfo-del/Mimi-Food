@@ -144,12 +144,20 @@ func Rank(cs []Candidate, query, prep string) []Candidate {
 			extra = 3
 		}
 		s -= 6 * extra
+		// Đồ chế biến sẵn ("corned beef", "frosted", "canned") chỉ được chọn khi người dùng nói rõ.
+		for _, w := range processedWords {
+			if strings.Contains(d, w) && !strings.Contains(strings.ToLower(query), w) {
+				s -= 8
+			}
+		}
 		s -= 5 * len(c.Missing)
 		c.Score = s
 	}
 	sort.SliceStable(cs, func(i, j int) bool { return cs[i].Score > cs[j].Score })
 	return cs
 }
+
+var processedWords = []string{"cured", "corned", "canned", "frosted", "sweetened", "candied", "breaded", "dehydrated", "powder", "baby food", "infant", "imitation", "frozen dinner"}
 
 func words(s string) map[string]bool {
 	out := map[string]bool{}

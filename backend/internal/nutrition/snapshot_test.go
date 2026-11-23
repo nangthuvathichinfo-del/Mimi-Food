@@ -68,8 +68,14 @@ func TestSnapshotFallback(t *testing.T) {
 	if err != nil || len(got) != len(live) || got[0].FDCID != live[0].FDCID || got[0].SavedAt == "" {
 		t.Fatalf("fallback search: %v %+v", err, got)
 	}
-	c.foods = nil // bỏ cache trong bộ nhớ để buộc đọc bản sao
+	// USDA /food lỗi: trước hết dùng số liệu của chính bản ghi đó từ kết quả tìm kiếm còn trong bộ nhớ.
+	c.foods = nil
 	f, err := c.Food(ctx, 3)
+	if err != nil || f.Saved || f.Per100g[Kcal] != 150 || f.Source != "USDA FoodData Central" {
+		t.Fatalf("search-copy food: %v %+v", err, f)
+	}
+	c.foods, c.found = nil, nil // bỏ cache trong bộ nhớ để buộc đọc bản sao
+	f, err = c.Food(ctx, 3)
 	if err != nil || !f.Saved || f.Per100g[Kcal] != 150 {
 		t.Fatalf("fallback food: %v %+v", err, f)
 	}
@@ -77,7 +83,7 @@ func TestSnapshotFallback(t *testing.T) {
 		t.Fatalf("no copy should return the USDA error, got %v", err)
 	}
 	status.Store(404) // không có trên USDA: không dùng bản sao
-	c.foods = nil
+	c.foods, c.found = nil, nil
 	if _, err := c.Food(ctx, 3); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("not found must not use the copy: %v", err)
 	}

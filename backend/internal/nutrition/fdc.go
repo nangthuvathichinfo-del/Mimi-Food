@@ -105,7 +105,8 @@ type Client struct {
 
 	mu    sync.Mutex
 	foods map[int64]cached
-	snap  Snapshot // nil: không có bản sao dự phòng
+	found map[int64]cached // số liệu từ kết quả tìm kiếm gần đây: dự phòng khi /food/{id} lỗi hoặc chậm
+	snap  Snapshot         // nil: không có bản sao dự phòng
 }
 
 type cached struct {
@@ -163,6 +164,7 @@ func (c *Client) Search(ctx context.Context, query, prep string, pageSize int) (
 			Per100g: per, Missing: missing(per), EnergyFrom: from,
 		})
 	}
+	c.rememberFound(out)
 	ranked := Rank(out, query, prep)
 	if c.snap != nil && len(ranked) > 0 {
 		_ = c.snap.PutSearch(ctx, SearchKey(query, prep), ranked, c.clock().UTC()) // lưu bản sao, lỗi thì bỏ qua
@@ -180,6 +182,37 @@ func searchQuery(query string, pageSize int, dataTypes ...string) string {
 	return q.Encode()
 }
 
+// rememberFound giữ số liệu của các bản ghi vừa tìm thấy (tối đa 2.000, trong TTL), cùng nguồn USDA.
+func (c *Client) rememberFound(cs []Candidate) {
+	now := c.clock()
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.found == nil || len(c.found) > 2000 {
+		c.found = map[int64]cached{}
+	}
+	for _, x := range cs {
+		c.found[x.FDCID] = cached{at: now, f: Food{
+			FDCID: x.FDCID, Description: x.Description, DataType: x.DataType, Brand: x.Brand,
+			Per100g: x.Per100g, Missing: x.Missing, EnergyFrom: x.EnergyFrom,
+			Source: "USDA FoodData Central", RetrievedAt: now.UTC(),
+		}}
+	}
+}
+
+// foodFromSearch: /food/{id} lỗi tạm thời thì dùng số liệu của chính bản ghi đó lấy từ kết quả tìm kiếm.
+func (c *Client) foodFromSearch(id int64, cause error) (Food, bool) {
+	if !fallbackable(cause) {
+		return Food{}, false
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	v, ok := c.found[id]
+	if !ok || c.clock().Sub(v.at) > c.TTL {
+		return Food{}, false
+	}
+	return v.f, true
+}
+
 // Food đọc chi tiết theo fdcId (có cache).
 func (c *Client) Food(ctx context.Context, id int64) (Food, error) {
 	if id <= 0 {
@@ -194,6 +227,9 @@ func (c *Client) Food(ctx context.Context, id int64) (Food, error) {
 
 	var raw detailResponse
 	if err := c.get(ctx, "/food/"+strconv.FormatInt(id, 10), &raw); err != nil {
+		if f, ok := c.foodFromSearch(id, err); ok {
+			return f, nil
+		}
 		return c.foodFromSnapshot(ctx, id, err)
 	}
 	per, from := fromDetail(raw.FoodNutrients)

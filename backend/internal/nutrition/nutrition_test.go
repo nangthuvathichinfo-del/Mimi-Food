@@ -207,3 +207,13 @@ func TestUSDANameRewrite(t *testing.T) {
 		}
 	}
 }
+
+func TestRankPenalizesProcessed(t *testing.T) {
+	cs := []Candidate{
+		{FDCID: 1, Description: "Beef, cured, corned beef, canned", DataType: "SR Legacy"},
+		{FDCID: 2, Description: "Beef, ground, 80% lean meat / 20% fat, patty, cooked, broiled", DataType: "SR Legacy"},
+	}
+	if got := Rank(cs, "beef", "cooked"); got[0].FDCID != 2 {
+		t.Fatalf("want fresh beef first, got %+v", got[0])
+	}
+}
