@@ -13,6 +13,7 @@ import {
   getGenerativeModel,
   GoogleAIBackend,
   InferenceMode,
+  AgentPlatformBackend,
   InferenceSource,
   type GenerativeModel,
   type ModelParams,
@@ -45,6 +46,13 @@ function hybridApp(): FirebaseApp {
 /** Model cloud mặc định cho phần fallback; đổi bằng VITE_HYBRID_CLOUD_MODEL. */
 export const CLOUD_MODEL: string = env.VITE_HYBRID_CLOUD_MODEL || "gemini-3.5-flash-lite";
 
+/**
+ * Nhà cung cấp Gemini Cloud: "googleai" (Gemini Developer API, mặc định) hoặc "vertex" (Vertex AI Gemini API,
+ * tính vào Google Cloud billing). Đặt bằng VITE_AI_BACKEND (deploy: AI_BACKEND=vertex). Nano trên máy không đổi.
+ */
+export const AI_BACKEND: "googleai" | "vertex" = env.VITE_AI_BACKEND === "vertex" ? "vertex" : "googleai";
+const backend = () => (AI_BACKEND === "vertex" ? new AgentPlatformBackend(env.VITE_AI_LOCATION || "global") : new GoogleAIBackend());
+
 export type HybridOptions = {
   mode: InferenceMode;
   system?: string;
@@ -59,7 +67,7 @@ export type HybridOptions = {
 
 export function createHybridModel(o: HybridOptions): GenerativeModel {
   const languages = o.languages ?? ["en"];
-  const ai = getAI(hybridApp(), { backend: new GoogleAIBackend() });
+  const ai = getAI(hybridApp(), { backend: backend() });
   return getGenerativeModel(ai, {
     mode: o.mode,
     onDeviceParams: {

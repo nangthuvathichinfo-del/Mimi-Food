@@ -70,7 +70,7 @@ fi
 
 say "3/4 Cấu hình frontend lấy từ cloud"
 # Mimi Food (#BuildHybridAI): Firebase AI Logic gọi Gemini Developer API cho phần Cloud của Scan Your Meal.
-gcloud services enable firebasevertexai.googleapis.com generativelanguage.googleapis.com --quiet || \
+gcloud services enable firebasevertexai.googleapis.com generativelanguage.googleapis.com aiplatform.googleapis.com --quiet || \
   echo "  (chưa bật được API Firebase AI Logic: mở Firebase console → AI Logic → Get started)"
 TOKEN="$(gcloud auth print-access-token)"
 API="https://firebase.googleapis.com/v1beta1/projects/$PROJECT/webApps"
@@ -87,6 +87,8 @@ print("VITE_FIREBASE_APP_ID="+c["appId"])
 print("VITE_USE_EMULATORS=false")' > "$ROOT/frontend/.env.production"
 KEY="$(gcloud recaptcha keys list --filter="displayName=mimi-web" --format='value(name)' 2>/dev/null | head -1 || true)"
 [ -n "$KEY" ] && echo "VITE_RECAPTCHA_ENTERPRISE_KEY=${KEY##*/}" >> "$ROOT/frontend/.env.production"
+# Gemini Cloud qua Vertex AI (tính vào Google Cloud billing): AI_BACKEND=vertex bash deploy/...
+if [ "${AI_BACKEND:-}" = vertex ]; then echo "VITE_AI_BACKEND=vertex" >> "$ROOT/frontend/.env.production"; fi
 # PayPal Client ID (không phải bí mật) lấy đúng giá trị mimi-api đang dùng, để nút PayPal khớp máy chủ.
 PAYPAL_CLIENT_ID="$(gcloud run services describe mimi-api --region "$REGION" --format=json | python3 -c '
 import json,sys
