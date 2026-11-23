@@ -56,13 +56,14 @@ export async function analyzeMeal(image: Blob, onStage: (s: Stage) => void): Pro
   let ingredients = analysis.ingredients;
   try {
     const r = await ai.normalizeIngredients(ingredients.map((i) => `${i.displayName} (${i.searchName}, ${i.preparationState})`));
-    steps.push(r.step);
+    steps.push(...(r.earlierSteps ?? []), r.step);
     ingredients = ingredients.map((i, k) => ({
       ...i,
       searchName: r.value[k].searchName || i.searchName,
       preparationState: r.value[k].preparationState !== "unknown" ? r.value[k].preparationState : i.preparationState,
     }));
   } catch (e) {
+    if (e instanceof StepError) steps.push(...e.earlierSteps);
     const s = stepOf(e);
     if (s) steps.push(s);
   }

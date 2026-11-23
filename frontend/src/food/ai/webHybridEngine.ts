@@ -43,13 +43,15 @@ const NORMALIZE_SYSTEM =
 let analysisModel: GenerativeModel | null = null;
 let cloudAnalysisModel: GenerativeModel | null = null;
 let normalizeModel: GenerativeModel | null = null;
+let cloudNormalizeModel: GenerativeModel | null = null;
 let suggestModel: GenerativeModel | null = null;
 const models = () => {
   // FoodResult v1 + prompt food-v1: cùng hợp đồng với app Android (foodResult.ts).
   analysisModel ??= createHybridModel({ mode: mode(), image: true, jsonSchema: FOOD_RESULT_SCHEMA });
   cloudAnalysisModel ??= createHybridModel({ mode: InferenceMode.ONLY_IN_CLOUD, image: true, jsonSchema: FOOD_RESULT_SCHEMA });
   normalizeModel ??= createHybridModel({ mode: mode(), system: NORMALIZE_SYSTEM, jsonSchema: NORMALIZE_SCHEMA });
-  return { analysisModel, cloudAnalysisModel, normalizeModel };
+  cloudNormalizeModel ??= createHybridModel({ mode: InferenceMode.ONLY_IN_CLOUD, system: NORMALIZE_SYSTEM, jsonSchema: NORMALIZE_SCHEMA });
+  return { analysisModel, cloudAnalysisModel, normalizeModel, cloudNormalizeModel };
 };
 
 /** Chờ Nano nạp tối đa chừng này rồi đi tiếp; Chrome vẫn tải tiếp ở nền, các bước chạy Cloud cho tới khi Nano sẵn sàng. */
@@ -93,11 +95,11 @@ export class StepError extends Error {
   }
 }
 
-async function run<T>(task: InferenceStep["task"], model: GenerativeModel, parts: Parameters<typeof runHybrid>[1], parse: (j: unknown) => T): Promise<StepResult<T>> {
+async function run<T>(task: InferenceStep["task"], model: GenerativeModel, parts: Parameters<typeof runHybrid>[1], parse: (j: unknown) => T, ms = AI_TIMEOUT_MS): Promise<StepResult<T>> {
   const t0 = performance.now();
   let r: HybridResult | null = null;
   try {
-    r = await withTimeout(runHybrid(model, parts));
+    r = await withTimeout(runHybrid(model, parts), ms);
     const value = parse(JSON.parse(r.text));
     return { value, step: step(task, r, r.ms) };
   } catch (e) {
@@ -118,9 +120,11 @@ export function parseNormalized(j: unknown, n: number): Normalized {
 
 /** Cloud treo thì S03 không quay mãi (Stage 13: Gemini Cloud timeout). */
 export const AI_TIMEOUT_MS = 45_000;
+/** Chuẩn hóa tên là tác vụ chữ ngắn: trên máy quá chừng này thì chuyển Cloud thay vì chờ đủ 45 giây. */
+export const NORMALIZE_ON_DEVICE_MS = 20_000;
 function withTimeout<T>(p: Promise<T>, ms = AI_TIMEOUT_MS): Promise<T> {
   return new Promise((resolve, reject) => {
-    const t = setTimeout(() => reject(new Error("The AI took too long to answer. Check your connection and try again.")), ms);
+    const t = setTimeout(() => reject(new Error(`The AI took too long to answer (over ${Math.round(ms / 1000)} s).`)), ms);
     p.then((v) => { clearTimeout(t); resolve(v); }, (e) => { clearTimeout(t); reject(e); });
   });
 }
@@ -200,6 +204,22 @@ export const webHybridEngine: FoodAIEngine = {
   analyzeMealImage: (image) => analyzeFood(image),
   async normalizeIngredients(names) {
     const prompt = "Ingredients:\n" + names.map((n, i) => `${i + 1}. ${n}`).join("\n");
-    return run("ingredient-normalization", models().normalizeModel, prompt, (j) => parseNormalized(j, names.length));
+    const parse = (j: unknown) => parseNormalized(j, names.length);
+    if (mode() !== InferenceMode.PREFER_ON_DEVICE) return run("ingredient-normalization", models().normalizeModel, prompt, parse);
+    // Có Nano: thử trên máy, tối đa NORMALIZE_ON_DEVICE_MS (Nano chạy bằng CPU có thể rất chậm),
+    // lỗi hoặc quá giờ mà có mạng thì hỏi Cloud; cả hai lần đều hiện ở S05.
+    try {
+      return await run("ingredient-normalization", models().normalizeModel, prompt, parse, NORMALIZE_ON_DEVICE_MS);
+    } catch (e) {
+      if (!(e instanceof StepError) || !navigator.onLine) throw e;
+      const earlier = { ...e.step, provider: e.step.provider + " · on-device failed, asking Cloud" };
+      try {
+        const r = await run("ingredient-normalization", models().cloudNormalizeModel, prompt, parse);
+        return { ...r, step: { ...r.step, provider: r.step.provider + " · after on-device error" }, earlierSteps: [earlier] };
+      } catch (c) {
+        if (c instanceof StepError) c.earlierSteps.unshift(earlier);
+        throw c;
+      }
+    }
   },
 };
