@@ -620,6 +620,24 @@ paths:
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/FoodProfile" } } } }
         "422": { $ref: "#/components/responses/Error" }
+  /food/devices:
+    get:
+      tags: [food]
+      summary: "Mimi Food: thiết bị của người dùng và khả năng chạy Gemini Nano trên máy"
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { devices: { type: array, items: { $ref: "#/components/schemas/FoodDevice" } } } } } } }
+  /food/devices/{deviceId}:
+    put:
+      tags: [food]
+      summary: "Mimi Food: lưu hồ sơ Gemini Nano của một thiết bị (kiểm tra lại khi máy mới hoặc cài lại)"
+      parameters:
+        - { name: deviceId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/FoodDevice" } } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/FoodDevice" } } } }
+        "422": { $ref: "#/components/responses/Error" }
   /plan/delegated:
     get:
       tags: [plan, household]
@@ -1033,6 +1051,18 @@ components:
         goal: { type: string }
         preferences: { type: array, items: { type: string } }
         avoid: { type: array, items: { type: string } }
+        updated_at: { type: string, format: date-time }
+    FoodDevice:
+      type: object
+      properties:
+        id: { type: string }
+        label: { type: string }
+        platform: { type: string, enum: [web, android] }
+        browser: { type: string }
+        browser_version: { type: string }
+        nano: { type: string, enum: [available, downloadable, downloading, unavailable, unsupported, unknown] }
+        on_device_ms: { type: array, items: { type: integer } }
+        checked_at: { type: string, format: date-time }
         updated_at: { type: string, format: date-time }
     NutritionCandidate:
       type: object

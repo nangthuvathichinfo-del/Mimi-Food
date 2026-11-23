@@ -11,6 +11,7 @@ import { compressReceiptImage } from "../lib/image";
 import { useAuth } from "../lib/auth";
 import { analyzeMeal, AnalysisError, manualRow, type ReviewRow, type Stage } from "../food/pipeline";
 import { prepareOnDevice } from "../food/ai/webHybridEngine";
+import { checkDevice, currentDevice, recordOnDevice, typicalSeconds, type FoodDevice } from "../food/device";
 import { calculateNutrition, searchFoods, type CalcOut } from "../food/nutritionApi";
 import { saveMeal, thumbnail } from "../food/history";
 import { putFeedback } from "../food/foodApi";
@@ -78,6 +79,11 @@ export function FoodScan() {
   // Nạp sẵn Gemini Nano khi mở S02 (model đã tải thì Chrome nạp vào RAM trong lúc người dùng chọn ảnh),
   // để bấm Phân tích là chạy ngay. Không chờ; không có Nano thì không làm gì.
   useEffect(() => { void prepareOnDevice(undefined, 0); }, []);
+  // Hồ sơ thiết bị: máy mới / cài lại / Chrome đổi bản thì kiểm tra lại khả năng chạy Gemini Nano.
+  const native = Boolean((globalThis as unknown as { mimiNativeAI?: unknown }).mimiNativeAI);
+  const [device, setDevice] = useState<FoodDevice | null | "checking">(native ? null : "checking");
+  useEffect(() => { if (!native) currentDevice().then(setDevice, () => setDevice(null)); }, [native]);
+  const recheck = () => { setDevice("checking"); checkDevice().then(setDevice, () => setDevice(null)); };
 
   async function onFile(f: File | undefined) {
     setNotice(null);
@@ -106,6 +112,8 @@ export function FoodScan() {
       setRows(a.rows);
       setSteps(a.draft.inferenceSteps);
       setAlts({ list: a.alternatives, confirm: a.needsConfirmation });
+      const img = [...a.draft.inferenceSteps].reverse().find((x) => x.task === "image-analysis");
+      if (!native && img?.execution === "local") setDevice(recordOnDevice(img.durationMs));
       setPred({ scanId: a.draft.scanId, name: a.draft.suggestedDishName, ingredients: a.rows.map((r) => r.displayName), sent: false });
       setPhase({ k: "review" });
     } catch (e) {
@@ -187,7 +195,7 @@ export function FoodScan() {
     <MainFrame nav={false}>
       <TopBar title={phase.k === "review" ? ft.review.title : phase.k === "result" ? ft.result.title : ft.pick.title} variant="sub" />
       <div className="food page">
-        {phase.k === "pick" && <Pick photo={photo?.url} notice={notice} onFile={onFile} onAnalyze={() => analyze()} />}
+        {phase.k === "pick" && <Pick photo={photo?.url} notice={notice} onFile={onFile} onAnalyze={() => analyze()} device={device} onRecheck={recheck} />}
         {phase.k === "analyzing" && <Analyzing photo={photo?.url} phase={phase} onCancel={reset} onRetry={() => analyze()} onManual={manual} />}
         {phase.k === "review" && (
           <Review detected={pred?.name ?? dish} dish={dish} setDish={setDish} alts={alts} rows={rows} setRows={setRows} steps={steps} busy={busy} notice={notice} onCalc={() => calculate()} onCloud={() => analyze({ cloudOnly: true })} />
@@ -204,7 +212,23 @@ export function FoodScan() {
   );
 }
 
-function Pick({ photo, notice, onFile, onAnalyze }: { photo?: string; notice: string | null; onFile: (f?: File) => void; onAnalyze: () => void }) {
+function DeviceLine({ device, onRecheck }: { device: FoodDevice | null | "checking"; onRecheck: () => void }) {
+  if (device === null) return null;
+  const d = ft.device;
+  if (device === "checking") return <p className="food__device" role="status"><Loader2 size={14} className="spin" aria-hidden /> {d.checking}</p>;
+  const text = device.nano === "available" ? d.available(typicalSeconds(device)) : d[device.nano];
+  return (
+    <p className={`food__device food__device--${device.nano}`} role="status">
+      {device.nano === "available" ? <Cpu size={14} aria-hidden /> : <Cloud size={14} aria-hidden />}
+      <span>{text}</span>
+      <button type="button" className="link15" onClick={onRecheck}>{d.recheck}</button>
+    </p>
+  );
+}
+
+function Pick({ photo, notice, onFile, onAnalyze, device, onRecheck }: {
+  photo?: string; notice: string | null; onFile: (f?: File) => void; onAnalyze: () => void; device: FoodDevice | null | "checking"; onRecheck: () => void;
+}) {
   const cam = useRef<HTMLInputElement>(null);
   const lib = useRef<HTMLInputElement>(null);
   return (
@@ -227,6 +251,7 @@ function Pick({ photo, notice, onFile, onAnalyze }: { photo?: string; notice: st
         </div>
       )}
       <p className="food__tip">{ft.pick.tip}</p>
+      <DeviceLine device={device} onRecheck={onRecheck} />
       <p className="food__privacy">{ft.pick.privacy}</p>
     </>
   );

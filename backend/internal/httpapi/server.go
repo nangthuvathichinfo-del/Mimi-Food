@@ -394,6 +394,8 @@ func (s *Server) Handler() http.Handler {
 		private("PUT /food/feedback/{scanId}", s.defaultTimeout, s.putFoodFeedback)
 		private("GET /food/profile", s.defaultTimeout, s.getFoodProfile)
 		private("PUT /food/profile", s.defaultTimeout, s.putFoodProfile)
+		private("GET /food/devices", s.defaultTimeout, s.getFoodDevices)
+		private("PUT /food/devices/{deviceId}", s.defaultTimeout, s.putFoodDevice)
 	}
 
 	if s.accounts != nil && s.signIn != nil {

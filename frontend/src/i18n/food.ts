@@ -54,6 +54,15 @@ const en = {
     estNote: (src: string) => `Per serving, typical portion. Source: ${src}.`, unmatched: (s: string) => `Not counted (no USDA match): ${s}.`,
     scan: "Scan a meal instead",
   },
+  device: {
+    checking: "Checking this device…", recheck: "Check again",
+    available: (s: number | null) => (s ? `Gemini Nano is ready on this device · about ${s} s per photo` : "Gemini Nano is ready on this device"),
+    downloadable: "This device can run Gemini Nano. Chrome downloads it on your first scan; photos go to Cloud meanwhile.",
+    downloading: "Chrome is downloading Gemini Nano. Photos go to Cloud until it's ready.",
+    unavailable: "This device can't run Gemini Nano. Photos are analyzed in the Cloud.",
+    unsupported: "Gemini Nano needs Google Chrome on a computer. Photos are analyzed in the Cloud.",
+    unknown: "Couldn't check Gemini Nano on this device. Photos go to Cloud when needed.",
+  },
   history: { title: "Food History", empty: "No saved meals yet.", del: "Delete", scan: "Scan a meal", localNote: "Saved on this device." },
 };
 
@@ -109,6 +118,15 @@ const vi: typeof en = {
     ask: "Gợi ý món", estimate: "Ước tính dinh dưỡng (USDA)", estimating: "Đang tra USDA…",
     estNote: (src: string) => `Một suất, khẩu phần thường gặp. Nguồn: ${src}.`, unmatched: (s: string) => `Không tính (chưa ghép USDA): ${s}.`,
     scan: "Quét bữa ăn",
+  },
+  device: {
+    checking: "Đang kiểm tra máy này…", recheck: "Kiểm tra lại",
+    available: (s: number | null) => (s ? `Máy này chạy được Gemini Nano · khoảng ${s} giây mỗi ảnh` : "Máy này chạy được Gemini Nano"),
+    downloadable: "Máy này chạy được Gemini Nano. Chrome sẽ tải model ở lần quét đầu; trong lúc đó ảnh đi Cloud.",
+    downloading: "Chrome đang tải Gemini Nano. Ảnh đi Cloud cho tới khi tải xong.",
+    unavailable: "Máy này không chạy được Gemini Nano. Ảnh được phân tích trên Cloud.",
+    unsupported: "Gemini Nano cần Google Chrome trên máy tính. Ảnh được phân tích trên Cloud.",
+    unknown: "Chưa kiểm tra được Gemini Nano trên máy này. Ảnh đi Cloud khi cần.",
   },
   history: { title: "Lịch sử món ăn", empty: "Chưa lưu bữa nào.", del: "Xóa", scan: "Quét một bữa", localNote: "Lưu trên máy này." },
 };

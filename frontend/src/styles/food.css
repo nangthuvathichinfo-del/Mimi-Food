@@ -116,3 +116,10 @@
 .food__line-main .food__line-warn { color: var(--warn, #b45309); }
 .food__line .food__grams input { width: 64px; }
 .food__line-edit { display: flex; flex-direction: column; gap: var(--s2); border-top: 1px solid rgb(27 37 89 / 8%); padding-top: var(--s2); }
+/* S02: hồ sơ thiết bị (Gemini Nano trên máy này) */
+.food__device { display: flex; align-items: flex-start; gap: 6px; margin: 0; font-size: var(--fs-xs); color: var(--ink-soft); }
+.food__device--available { color: var(--ok, #15803d); }
+.food__device .link15 { font-size: var(--fs-xs); padding: 0; }
+.food__device > span { flex: 1; min-width: 0; }
+.food__device > svg { flex: none; margin-top: 2px; }
+.food__device .link15 { flex: none; }

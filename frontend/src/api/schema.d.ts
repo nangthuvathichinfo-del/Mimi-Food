@@ -2113,6 +2113,87 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/food/devices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Mimi Food: thiết bị của người dùng và khả năng chạy Gemini Nano trên máy */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            devices?: components["schemas"]["FoodDevice"][];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/food/devices/{deviceId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Mimi Food: lưu hồ sơ Gemini Nano của một thiết bị (kiểm tra lại khi máy mới hoặc cài lại) */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    deviceId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["FoodDevice"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FoodDevice"];
+                    };
+                };
+                422: components["responses"]["Error"];
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/plan/delegated": {
         parameters: {
             query?: never;
@@ -3508,6 +3589,21 @@ export interface components {
             goal?: string;
             preferences?: string[];
             avoid?: string[];
+            /** Format: date-time */
+            updated_at?: string;
+        };
+        FoodDevice: {
+            id?: string;
+            label?: string;
+            /** @enum {string} */
+            platform?: "web" | "android";
+            browser?: string;
+            browser_version?: string;
+            /** @enum {string} */
+            nano?: "available" | "downloadable" | "downloading" | "unavailable" | "unsupported" | "unknown";
+            on_device_ms?: number[];
+            /** Format: date-time */
+            checked_at?: string;
             /** Format: date-time */
             updated_at?: string;
         };

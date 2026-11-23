@@ -29,3 +29,23 @@ func TestProfileClean(t *testing.T) {
 		t.Fatalf("%+v", p)
 	}
 }
+
+func TestDeviceClean(t *testing.T) {
+	now := time.Date(2026, 11, 23, 4, 0, 0, 0, time.UTC)
+	if _, err := (Device{ID: "a/b"}).Clean(now); err == nil {
+		t.Fatal("slash in id must be rejected")
+	}
+	d, err := (Device{ID: "dev-1", Nano: "weird", Platform: "ios", OnDeviceMs: []int{-1, 1, 2, 3, 4, 5, 6, 900000}}).Clean(now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d.Nano != "unknown" || d.Platform != "web" {
+		t.Fatalf("enums: %+v", d)
+	}
+	if len(d.OnDeviceMs) != 5 || d.OnDeviceMs[0] != 2 || d.OnDeviceMs[4] != 6 {
+		t.Fatalf("on_device_ms: %v", d.OnDeviceMs)
+	}
+	if !d.CheckedAt.Equal(now) {
+		t.Fatalf("checked_at: %v", d.CheckedAt)
+	}
+}

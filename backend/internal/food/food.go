@@ -101,3 +101,47 @@ func (f Feedback) Clean(now time.Time) (Feedback, error) {
 func (p Profile) Clean(now time.Time) Profile {
 	return Profile{Goal: clean(p.Goal, 80), Preferences: cleanList(p.Preferences, 10, 60), Avoid: cleanList(p.Avoid, 10, 60), UpdatedAt: now.UTC()}
 }
+
+// Device: hồ sơ một thiết bị của người dùng cho Gemini Nano (yêu cầu 23/11): máy này có chạy được Nano không,
+// và Nano chạy nhanh hay chậm. Chỉ để hiển thị và chọn cách chạy hợp lý; nhãn "On-device" của mỗi lần quét
+// vẫn lấy từ SDK (inferenceSource), không lấy từ hồ sơ này.
+type Device struct {
+	ID             string    `json:"id" firestore:"id"`
+	Label          string    `json:"label" firestore:"label"`       // ví dụ: Chrome 142 · Windows
+	Platform       string    `json:"platform" firestore:"platform"` // web | android
+	Browser        string    `json:"browser" firestore:"browser"`
+	BrowserVersion string    `json:"browser_version" firestore:"browser_version"`
+	Nano           string    `json:"nano" firestore:"nano"`                 // available | downloadable | downloading | unavailable | unsupported | unknown
+	OnDeviceMs     []int     `json:"on_device_ms" firestore:"on_device_ms"` // thời gian phân tích ảnh trên máy, tối đa 5 lần gần nhất
+	CheckedAt      time.Time `json:"checked_at" firestore:"checked_at"`
+	UpdatedAt      time.Time `json:"updated_at" firestore:"updated_at"`
+}
+
+// Clean kiểm tra và chuẩn hóa hồ sơ thiết bị.
+func (d Device) Clean(now time.Time) (Device, error) {
+	d.ID = clean(d.ID, 64)
+	if d.ID == "" || strings.ContainsAny(d.ID, "/.") {
+		return d, apperr.New(apperr.CodeValidation, "Invalid device id.").With("field", "id")
+	}
+	d.Label = clean(d.Label, 80)
+	d.Platform = oneOf(d.Platform, "android", "web")
+	d.Browser = clean(d.Browser, 40)
+	d.BrowserVersion = clean(d.BrowserVersion, 20)
+	d.Nano = oneOf(d.Nano, "available", "downloadable", "downloading", "unavailable", "unsupported", "unknown")
+	ms := []int{}
+	for _, v := range d.OnDeviceMs {
+		if v > 0 && v < 600_000 {
+			ms = append(ms, v)
+		}
+	}
+	if len(ms) > 5 {
+		ms = ms[len(ms)-5:]
+	}
+	d.OnDeviceMs = ms
+	if d.CheckedAt.IsZero() || d.CheckedAt.After(now) {
+		d.CheckedAt = now
+	}
+	d.CheckedAt = d.CheckedAt.UTC()
+	d.UpdatedAt = now.UTC()
+	return d, nil
+}
