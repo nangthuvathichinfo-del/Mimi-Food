@@ -75,12 +75,16 @@ export function FoodScan() {
   const run = useRef(0); // phiên phân tích; Hủy làm phiên cũ bị bỏ qua
 
   useEffect(() => () => { if (photo) URL.revokeObjectURL(photo.url); }, [photo]);
+  // Nạp sẵn Gemini Nano khi mở S02 (model đã tải thì Chrome nạp vào RAM trong lúc người dùng chọn ảnh),
+  // để bấm Phân tích là chạy ngay. Không chờ; không có Nano thì không làm gì.
+  useEffect(() => { void prepareOnDevice(undefined, 0); }, []);
 
   async function onFile(f: File | undefined) {
     setNotice(null);
     if (!f) return;
     if (f.type && !OK_TYPES.includes(f.type)) return setNotice(ft.pick.badType);
     if (f.size > MAX_BYTES) return setNotice(ft.pick.tooBig);
+    void prepareOnDevice(undefined, 0); // cử chỉ người dùng: Chrome được phép tải Nano nếu chưa có
     try {
       const blob = await compressReceiptImage(f); // thu nhỏ, bỏ EXIF (vị trí GPS) ngay trên máy
       setPhoto({ blob, url: URL.createObjectURL(blob) });
