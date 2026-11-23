@@ -20,6 +20,9 @@ test("Scan Food: chọn luồng, sửa nguyên liệu, tính dinh dưỡng, lưu
 
   // S02: ảnh sai loại bị từ chối rõ ràng
   const lib = page.locator("input[type=file]").nth(1);
+  // Checklist bảo mật test 6: file giả MIME (đuôi .jpg, khai image/jpeg nhưng nội dung không phải ảnh) bị chặn trước AI.
+  await lib.setInputFiles({ name: "fake.jpg", mimeType: "image/jpeg", buffer: Buffer.from("<script>alert(1)</script>") });
+  await expect(page.getByRole("alert")).toContainText("không phải ảnh");
   await lib.setInputFiles({ name: "a.txt", mimeType: "text/plain", buffer: Buffer.from("x") });
   await expect(page.getByRole("alert")).toContainText("không phải ảnh");
   const shot = await page.screenshot({ type: "jpeg" });

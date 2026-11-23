@@ -51,6 +51,7 @@ export const CLOUD_MODEL: string = env.VITE_HYBRID_CLOUD_MODEL || "gemini-3.5-fl
  * tính vào Google Cloud billing). Đặt bằng VITE_AI_BACKEND (deploy: AI_BACKEND=vertex). Nano trên máy không đổi.
  */
 export const AI_BACKEND: "googleai" | "vertex" = env.VITE_AI_BACKEND === "vertex" ? "vertex" : "googleai";
+const MAX_OUTPUT_TOKENS = 2048;
 const backend = () => (AI_BACKEND === "vertex" ? new AgentPlatformBackend(env.VITE_AI_LOCATION || "global") : new GoogleAIBackend());
 
 export type HybridOptions = {
@@ -81,7 +82,8 @@ export function createHybridModel(o: HybridOptions): GenerativeModel {
     inCloudParams: {
       model: CLOUD_MODEL,
       ...(o.system ? { systemInstruction: o.system } : {}),
-      ...(o.jsonSchema ? { generationConfig: { responseMimeType: "application/json", responseJsonSchema: o.jsonSchema } } : {}),
+      // Giới hạn token trả về: chặn chi phí chạy quá (checklist bảo mật mục 10). FoodResult cần < 1.000 token.
+      generationConfig: { maxOutputTokens: MAX_OUTPUT_TOKENS, ...(o.jsonSchema ? { responseMimeType: "application/json", responseJsonSchema: o.jsonSchema } : {}) },
       ...o.inCloud,
     },
   });

@@ -53,6 +53,13 @@ export function ScanChooser() {
 
 const MAX_BYTES = 15 * 1024 * 1024;
 const OK_TYPES = ["image/jpeg", "image/png", "image/webp", "image/heic", "image/heif"];
+/** Kiểm 12 byte đầu (magic bytes): JPEG, PNG, WebP, HEIC/HEIF. Loại file đổi đuôi hoặc khai sai MIME. */
+async function looksLikeImage(f: Blob): Promise<boolean> {
+  const b = new Uint8Array(await f.slice(0, 12).arrayBuffer());
+  const s = (from: number, to: number) => String.fromCharCode(...b.slice(from, to));
+  return (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) || (b[0] === 0x89 && s(1, 4) === "PNG") ||
+    (s(0, 4) === "RIFF" && s(8, 12) === "WEBP") || s(4, 8) === "ftyp";
+}
 
 type Phase =
   | { k: "pick" }
@@ -91,6 +98,7 @@ export function FoodScan() {
     if (!f) return;
     if (f.type && !OK_TYPES.includes(f.type)) return setNotice(ft.pick.badType);
     if (f.size > MAX_BYTES) return setNotice(ft.pick.tooBig);
+    if (!(await looksLikeImage(f))) return setNotice(ft.pick.badType); // chặn file đổi đuôi trước khi tới AI
     void prepareOnDevice(undefined, 0); // cử chỉ người dùng: Chrome được phép tải Nano nếu chưa có
     try {
       const blob = await compressReceiptImage(f); // thu nhỏ, bỏ EXIF (vị trí GPS) ngay trên máy
