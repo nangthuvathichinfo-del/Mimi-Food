@@ -36,7 +36,13 @@ Cài lần đầu (hoặc khi muốn đặt lại toàn bộ cấu hình):
 PAYPAL_MODE=fake BRAINTREE_MODE=fake bash deploy/cloudshell-setup.sh mimi-food-devpost
 ```
 
-## 5. App Check cho web (nếu chưa có)
+## 5. Một lần: đăng nhập Google
+
+1. Firebase console → Authentication → Sign-in method → **Add new provider** → **Google** → Enable → Save.
+2. APIs & Services → Credentials → **Web client (auto created by Google Service)** → Authorized redirect URIs →
+   thêm `https://mimi-food-devpost.web.app/__/auth/handler` → Save.
+
+## 6. App Check cho web (nếu chưa có)
 
 ```bash
 bash deploy/appcheck.sh mimi-food-devpost
@@ -45,7 +51,7 @@ bash deploy/appcheck.sh mimi-food-devpost
 Sau đó trong Firebase console → App Check → APIs → **Firebase AI Logic**: để "Unenforced" khi thử,
 chỉ bấm "Enforce" khi app đã chạy ổn (Cloud scan vẫn thành công).
 
-## 6. Kiểm tra trên Chrome PC
+## 7. Kiểm tra trên Chrome PC
 
 1. Mở https://mimi-food-devpost.web.app bằng **Google Chrome** (không dùng Chromium, Edge).
 2. Đăng nhập, bấm nút scan → **Scan Your Meal**, chọn ảnh một món ăn.
@@ -63,7 +69,7 @@ chỉ bấm "Enforce" khi app đã chạy ổn (Cloud scan vẫn thành công).
 
 | Hiện tượng | Cách xử lý |
 | --- | --- |
-| S05 báo lỗi App Check | Chạy bước 5, hoặc tạm để Firebase AI Logic ở "Unenforced" |
+| S05 báo lỗi App Check | Chạy bước 6, hoặc tạm để Firebase AI Logic ở "Unenforced" |
 | S05 báo lỗi model hoặc API chưa bật | Làm lại bước 2 |
 | Không có số dinh dưỡng | Kiểm tra secret `usda-fdc-api-key`, chạy lại bước 4 |
-| Đăng nhập Google quay về trang trắng | Thêm `https://mimi-food-devpost.web.app/__/auth/handler` vào Authorized redirect URIs (APIs & Services → Credentials) |
+| Đăng nhập Google quay về trang trắng hoặc báo lỗi | Làm lại bước 5 |
