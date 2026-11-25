@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Logo Mimi (frontend/public/icons/mimi.svg, viewBox 64) đặt vào vùng an toàn của adaptive icon 108dp. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <group android:translateX="24" android:translateY="24" android:scaleX="0.9375" android:scaleY="0.9375">
+        <path android:pathData="M32,8 L32,15" android:strokeColor="#2F6BFF" android:strokeWidth="3" android:strokeLineCap="round"/>
+        <path android:pathData="M28,7 a4,4 0 1,0 8,0 a4,4 0 1,0 -8,0 Z" android:fillColor="#FF8A3D"/>
+        <path android:pathData="M26,15 H38 A18,18 0 0 1 56,33 V37 A18,18 0 0 1 38,55 H26 A18,18 0 0 1 8,37 V33 A18,18 0 0 1 26,15 Z" android:fillColor="#2F6BFF"/>
+        <path android:pathData="M27,22 H37 A13,13 0 0 1 50,35 A13,13 0 0 1 37,48 H27 A13,13 0 0 1 14,35 A13,13 0 0 1 27,22 Z" android:fillColor="#EAF1FF"/>
+        <path android:pathData="M21.8,34 a3.2,4 0 1,0 6.4,0 a3.2,4 0 1,0 -6.4,0 Z" android:fillColor="#1B2559"/>
+        <path android:pathData="M35.8,34 a3.2,4 0 1,0 6.4,0 a3.2,4 0 1,0 -6.4,0 Z" android:fillColor="#1B2559"/>
+        <path android:pathData="M26,42 Q32,47 38,42" android:strokeColor="#1B2559" android:strokeWidth="2.6" android:strokeLineCap="round"/>
+        <path android:pathData="M16,41 a3,3 0 1,0 6,0 a3,3 0 1,0 -6,0 Z" android:fillColor="#FFB38A" android:fillAlpha="0.7"/>
+        <path android:pathData="M42,41 a3,3 0 1,0 6,0 a3,3 0 1,0 -6,0 Z" android:fillColor="#FFB38A" android:fillAlpha="0.7"/>
+    </group>
+</vector>

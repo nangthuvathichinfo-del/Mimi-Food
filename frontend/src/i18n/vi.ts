@@ -29,8 +29,8 @@ export const vi: Messages = {
     home: "Về Trang chủ",
   },
   welcome: {
-    title: "Cùng Mimi AI",
-    subtitle: "chi tiêu thông minh hơn",
+    title: "Mimi Food",
+    subtitle: "Ăn uống thông minh cùng Mimi AI",
     email: "Email",
     emailPlaceholder: "ten@gmail.com",
     name: "Mimi nên gọi bạn là gì?",
