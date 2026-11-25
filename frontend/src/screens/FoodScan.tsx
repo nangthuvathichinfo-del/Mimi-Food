@@ -68,6 +68,7 @@ type Phase =
   | { k: "result"; calc: CalcOut; at: string };
 
 export function FoodScan() {
+  const nav = useNavigate();
   const { session } = useAuth();
   const [photo, setPhoto] = useState<{ blob: Blob; url: string } | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -184,6 +185,8 @@ export function FoodScan() {
       createdAt: phase.at,
     });
     setSaved(true);
+    // Hiện "Đã lưu" một chút rồi về Trang chủ (người dùng xem lại ở Food History).
+    setTimeout(() => nav("/", { replace: true }), 1200);
   }
 
   /** Stage 13: AI không nhận ra thì người dùng tự nhập món và nguyên liệu (vẫn tra USDA). */
