@@ -17,6 +17,7 @@ import java.time.Instant
  * Nhật ký JSONL trên máy (filesDir/mimi-events.jsonl) + Logcat tag "MimiHybrid".
  * Dùng làm bằng chứng Hybrid AI (Stage 11), benchmark (Stage 12) và lưu correction (Stage 9).
  * Correction chỉ để đánh giá, không dùng để training (roadmap mục 13).
+ * Chỉ giữ 30 ngày gần nhất (LogRetention): dọn khi mở log lần đầu trong phiên và khi đọc/xuất.
  */
 class EventLog(private val ctx: Context) {
     private val file get() = File(ctx.filesDir, "mimi-events.jsonl")
@@ -25,7 +26,29 @@ class EventLog(private val ctx: Context) {
     private fun write(o: JsonObject) {
         val line = o.toString()
         Log.i("MimiHybrid", line)
-        runCatching { file.appendText(line + "\n") }
+        pruneOncePerProcess()
+        synchronized(LOCK) { runCatching { file.appendText(line + "\n") } }
+    }
+
+    /** Xóa các dòng cũ hơn 30 ngày. Chỉ ghi lại file khi thật sự có dòng bị bỏ. */
+    fun prune(now: Instant = Instant.now()) {
+        synchronized(LOCK) {
+            runCatching {
+                if (!file.exists()) return@runCatching
+                val lines = file.readLines()
+                val kept = LogRetention.keep(lines, now)
+                if (kept.size == lines.size) return@runCatching
+                val tmp = File(ctx.filesDir, "mimi-events.jsonl.tmp")
+                tmp.writeText(if (kept.isEmpty()) "" else kept.joinToString("\n", postfix = "\n"))
+                if (!tmp.renameTo(file)) { file.writeText(tmp.readText()); tmp.delete() }
+            }
+        }
+    }
+
+    private fun pruneOncePerProcess() {
+        if (prunedThisProcess) return
+        prunedThisProcess = true
+        prune()
     }
 
     fun attempt(scanId: String, a: Attempt, promptVersion: String) = write(buildJsonObject {
@@ -67,6 +90,14 @@ class EventLog(private val ctx: Context) {
         put("origin", origin ?: "unknown")
     })
 
-    fun readAll(): String = runCatching { file.readText() }.getOrDefault("")
+    fun readAll(): String {
+        prune()
+        return runCatching { file.readText() }.getOrDefault("")
+    }
     fun clear() { runCatching { file.delete() } }
+
+    private companion object {
+        @Volatile var prunedThisProcess = false
+        val LOCK = Any()
+    }
 }
