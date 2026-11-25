@@ -144,4 +144,4 @@ private fun AiMode.toSdk(): InferenceMode = when (this) {
  */
 internal fun cloudBackend(): GenerativeBackend =
     if (BuildConfig.AI_BACKEND == "googleai") GenerativeBackend.googleAI()
-    else GenerativeBackend.vertexAI(location = BuildConfig.AI_LOCATION)
+    else GenerativeBackend.agentPlatform(BuildConfig.AI_LOCATION) // vertexAI() bị đổi tên từ firebase-ai 18.0.0
