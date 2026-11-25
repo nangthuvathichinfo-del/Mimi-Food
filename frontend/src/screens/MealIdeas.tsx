@@ -11,6 +11,7 @@ import { useAuth } from "../lib/auth";
 import { getProfile, putProfile, type FoodProfile } from "../food/foodApi";
 import { listMeals } from "../food/history";
 import { estimateSuggestion, suggestMeals } from "../food/mealIdeas";
+import { DishArt, IdeaArt } from "../food/DishArt";
 import { CURATED, curatedNutrition, type CuratedDish } from "../food/curated";
 import type { MealSuggestion } from "../food/ai/suggest";
 import type { CalcOut } from "../food/nutritionApi";
@@ -46,8 +47,10 @@ function CuratedCard({ d }: { d: CuratedDish }) {
   const fdc = new Map((e.calc?.result.lines ?? []).map((l) => [l.name, l.fdc_id]));
   return (
     <li className="food__row food__pick">
-      <b>{d.name}</b>
-      <small>{m.serving} · {m.minutes(d.minutes)}</small>
+      <div className="food__pick-head">
+        <DishArt id={d.id} />
+        <div><b>{d.name}</b><small>{m.serving} · {m.minutes(d.minutes)}</small></div>
+      </div>
       <details>
         <summary>{m.recipe}</summary>
         <ul className="food__pick-ing">
@@ -140,8 +143,10 @@ export function MealIdeas() {
                 const e = est[s.name];
                 return (
                   <li key={s.name} className="food__row">
-                    <b>{s.name}</b>
-                    {s.why && <span>{s.why}</span>}
+                    <div className="food__pick-head">
+                      <IdeaArt />
+                      <div><b>{s.name}</b>{s.why && <span>{s.why}</span>}</div>
+                    </div>
                     <small>{s.ingredients.join(", ")}</small>
                     {e?.calc ? (
                       <Nutrition e={e} />

@@ -101,6 +101,12 @@
 .food__idea-n { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 0; font-size: var(--fs-sm); }
 .food__idea-n small { flex-basis: 100%; color: var(--ink-soft); }
 .food__sec { margin: var(--s3) 0 0; font-size: var(--fs-md); color: var(--ink); }
+/* Hình món ăn bên trái, tên + thời gian bên phải */
+.food__pick-head { display: flex; gap: var(--s3); align-items: center; }
+.food__pick-head .dish-art { width: 88px; height: 74px; flex: none; }
+.food__pick-head > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.food__pick-head b { font-size: var(--fs-md); color: var(--ink); }
+.food__pick-head small, .food__pick-head span { color: var(--ink-soft); font-size: var(--fs-sm); }
 .food__pick details summary { cursor: pointer; color: var(--primary, #2f5bea); font-size: var(--fs-sm); }
 .food__pick-ing { list-style: none; padding: 0; margin: var(--s2) 0; display: flex; flex-direction: column; gap: 4px; font-size: var(--fs-sm); }
 .food__pick-ing li { display: flex; justify-content: space-between; gap: var(--s2); }
