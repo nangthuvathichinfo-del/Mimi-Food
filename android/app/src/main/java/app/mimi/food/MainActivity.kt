@@ -24,6 +24,7 @@ import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import app.mimi.food.ai.AiSettings
 import app.mimi.food.web.NativeBridge
+import app.mimi.food.web.Origins
 import java.io.File
 
 /**
@@ -71,17 +72,31 @@ class MainActivity : ComponentActivity() {
         }
         WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
 
-        val bridge = NativeBridge(this, web)
+        // Chỉ trang của Mimi (APK hoặc bản live MIMI_WEB_URL) được dùng cầu nối AI; xem Origins.
+        val allowed = Origins.allowed(BuildConfig.WEB_URL)
+        val bridge = NativeBridge(this, web, allowed)
         web.addJavascriptInterface(bridge, "MimiAndroid")
         val shimAtStart = WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)
-        if (shimAtStart) WebViewCompat.addDocumentStartJavaScript(web, NativeBridge.SHIM, setOf("*"))
+        if (shimAtStart) WebViewCompat.addDocumentStartJavaScript(web, NativeBridge.SHIM, allowed)
 
         web.webViewClient = object : WebViewClient() {
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
                 assets.shouldInterceptRequest(request.url)
 
+            // Link ra ngoài (cửa hàng, Google Calendar…) mở bằng trình duyệt của máy, không chạy trong
+            // WebView có cầu nối MimiAndroid.
+            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                val url = request.url.toString()
+                if (Origins.isAllowed(url, allowed)) return false
+                val scheme = request.url.scheme?.lowercase()
+                if (request.isForMainFrame && (scheme == "https" || scheme == "http")) {
+                    runCatching { startActivity(Intent(Intent.ACTION_VIEW, request.url).addCategory(Intent.CATEGORY_BROWSABLE)) }
+                }
+                return true
+            }
+
             override fun onPageFinished(view: WebView, url: String) {
-                if (!shimAtStart) view.evaluateJavascript(NativeBridge.SHIM, null)
+                if (!shimAtStart && Origins.isAllowed(url, allowed)) view.evaluateJavascript(NativeBridge.SHIM, null)
             }
         }
         web.webChromeClient = object : WebChromeClient() {

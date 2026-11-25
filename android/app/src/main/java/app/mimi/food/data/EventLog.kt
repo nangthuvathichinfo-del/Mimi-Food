@@ -59,6 +59,14 @@ class EventLog(private val ctx: Context) {
             put("promptVersion", promptVersion)
         })
 
+    /** Trang ngoài origin của Mimi gọi cầu nối AI: không chạy, chỉ ghi origin (không ghi URL đầy đủ hay payload). */
+    fun blocked(task: String, origin: String?) = write(buildJsonObject {
+        put("type", "bridge_blocked")
+        put("timestamp", Instant.now().toString())
+        put("task", task.take(40))
+        put("origin", origin ?: "unknown")
+    })
+
     fun readAll(): String = runCatching { file.readText() }.getOrDefault("")
     fun clear() { runCatching { file.delete() } }
 }

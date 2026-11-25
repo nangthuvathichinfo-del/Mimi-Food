@@ -35,7 +35,7 @@ import java.time.Instant
  * Tác vụ: "image-analysis" (ảnh → FoodResult → MealAnalysis), "ingredient-normalization" (chữ).
  * Nơi chạy (execution local/cloud) lấy từ response.inferenceSource của Firebase AI Logic.
  */
-class NativeBridge(private val ctx: Context, private val web: WebView) {
+class NativeBridge(private val ctx: Context, private val web: WebView, private val allowed: Set<String>) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val engine = HybridFoodEngine { Device.isOnline(ctx) }
     private val log = EventLog(ctx)
@@ -44,6 +44,12 @@ class NativeBridge(private val ctx: Context, private val web: WebView) {
     @JavascriptInterface
     fun run(id: String, task: String, payload: String) {
         scope.launch {
+            // Lớp chặn thứ hai sau shouldOverrideUrlLoading: trang hiện tại phải là của Mimi.
+            val url = withContext(Dispatchers.Main) { web.url }
+            if (!Origins.isAllowed(url, allowed)) {
+                log.blocked(task, Origins.of(url))
+                return@launch
+            }
             val (ok, out) = try {
                 true to when (task) {
                     "image-analysis" -> analyze(payload)
