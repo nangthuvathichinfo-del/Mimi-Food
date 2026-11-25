@@ -7,6 +7,8 @@ name: Android
 on:
   push:
     branches: [main]
+    # Gắn tag android-vX.Y (vd. android-v0.3) để phát hành APK công khai cho giám khảo ở trang Releases.
+    tags: ["android-v*"]
     paths: ["android/**", "frontend/**", ".github/workflows/android.yml"]
   pull_request:
     paths: ["android/**", "frontend/**", ".github/workflows/android.yml"]
@@ -55,7 +57,19 @@ jobs:
           else
             echo "::warning::No GOOGLE_SERVICES_JSON secret: APK will run on-device only (cloud disabled)"
           fi
-      - run: ./gradlew --no-daemon testDebugUnitTest assembleDebug
+      # APK mở bản Mimi web live (đăng nhập Google native, USDA thật qua mimi-api) thay vì bản dữ liệu mẫu.
+      # Đổi bằng biến repo MIMI_WEB_URL; đặt giá trị "bundled" để quay về bản đóng gói dữ liệu mẫu.
+      - name: Build APK
+        env:
+          MIMI_WEB_URL_VAR: ${{ vars.MIMI_WEB_URL }}
+        run: |
+          case "$MIMI_WEB_URL_VAR" in
+            bundled) export MIMI_WEB_URL="" ;;
+            "") export MIMI_WEB_URL="https://mimi-food-devpost.web.app" ;;
+            *) export MIMI_WEB_URL="$MIMI_WEB_URL_VAR" ;;
+          esac
+          echo "Web URL: ${MIMI_WEB_URL:-bundled sample data}"
+          ./gradlew --no-daemon testDebugUnitTest assembleDebug
       - uses: actions/upload-artifact@v4
         with:
           name: mimi-food-apk
@@ -67,3 +81,27 @@ jobs:
           name: android-reports
           path: android/app/build/reports
           retention-days: 7
+
+  # Bản phát hành cho giám khảo: chỉ chạy khi đẩy tag android-v*. APK nằm ở trang Releases (tải không cần
+  # đăng nhập GitHub), khác với Artifacts của Actions (cần đăng nhập, hết hạn sau 30 ngày).
+  release:
+    needs: apk
+    if: startsWith(github.ref, 'refs/tags/android-v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: mimi-food-apk
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          mv app-debug.apk "mimi-food-${TAG}.apk"
+          sha256sum "mimi-food-${TAG}.apk" > "mimi-food-${TAG}.apk.sha256"
+          gh release create "$TAG" "mimi-food-${TAG}.apk" "mimi-food-${TAG}.apk.sha256" \
+            --repo "$GITHUB_REPOSITORY" --title "Mimi Food Android ${TAG#android-}" \
+            --notes "APK for #BuildHybridAI judges. Install: see docs/buildhybridai/android-setup.md (section 'For judges')."
+

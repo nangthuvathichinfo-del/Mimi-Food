@@ -7,6 +7,7 @@ import {
   signInWithRedirect,
   reauthenticateWithRedirect,
   reauthenticateWithCredential,
+  signInWithCredential,
   getRedirectResult,
   EmailAuthProvider,
   GoogleAuthProvider,
@@ -48,6 +49,15 @@ const MOCK_KEY = "mimi.mock.session";
 /** Chế độ mẫu: lúc "đăng nhập lại" gần nhất, để mock DELETE /me kiểm tra như máy chủ. */
 export const MOCK_REAUTH_KEY = "mimi.mock.reauthAt";
 const Ctx = createContext<AuthCtx | null>(null);
+
+/**
+ * App Android (WebView) cài window.mimiNativeAuth: Google chặn đăng nhập OAuth trong WebView
+ * ("disallowed_useragent"), nên app lấy Google ID token bằng Credential Manager của Android rồi đưa
+ * cho web đăng nhập Firebase bằng signInWithCredential. Trình duyệt thường không có cầu nối này.
+ */
+type NativeAuth = { googleIdToken(): Promise<string> };
+const nativeAuth = (): NativeAuth | undefined => (globalThis as unknown as { mimiNativeAuth?: NativeAuth }).mimiNativeAuth;
+const NATIVE_CANCELLED = "cancelled";
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session>(null);
@@ -118,6 +128,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       async signInGoogle() {
         if (!live) return;
+        const native = nativeAuth();
+        if (native) {
+          const idToken = await native.googleIdToken().catch((e: Error) => {
+            if (e.message === NATIVE_CANCELLED) return null;
+            throw e;
+          });
+          if (idToken) await signInWithCredential(firebase()!.auth, GoogleAuthProvider.credential(idToken));
+          return;
+        }
         // Redirect thay cho popup: popup hay bị chặn trong PWA iOS.
         // Cần authDomain = tên miền của app trên Firebase Hosting.
         await signInWithRedirect(firebase()!.auth, new GoogleAuthProvider());
@@ -140,6 +159,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const u = firebase()!.auth.currentUser;
         if (!u) throw new Error("not signed in");
         if (u.providerData.some((p) => p.providerId === "google.com")) {
+          const native = nativeAuth();
+          if (native) {
+            await reauthenticateWithCredential(u, GoogleAuthProvider.credential(await native.googleIdToken()));
+            return "done";
+          }
           await reauthenticateWithRedirect(u, new GoogleAuthProvider());
           return "redirecting";
         }
