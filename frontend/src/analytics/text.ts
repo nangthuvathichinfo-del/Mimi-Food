@@ -453,3 +453,10 @@ const en: AnalyticsText = {
 };
 
 export const at: AnalyticsText = uiLang === "vi" ? vi : en;
+
+/** Nút quay lại Sổ chi tiêu: giữ tháng đang xem (?month=) để không nhảy về tháng này. */
+export function backToSpending(): string {
+  const m = new URLSearchParams(location.search).get("month");
+  return m && /^\d{4}-\d{2}$/.test(m) ? `/spending?month=${m}` : "/spending";
+}
+

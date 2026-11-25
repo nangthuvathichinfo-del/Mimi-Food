@@ -106,3 +106,10 @@ export function formatUnitPrice(price: number, unit: string, pcLabel: string, on
   }
   return `${new Intl.NumberFormat(uiLang === "en" ? "en-US" : "vi-VN", { maximumFractionDigits: 2 }).format(price)} ${uiLang === "en" ? "VND" : "đ"}/${u}`;
 }
+
+/** Tháng "YYYY-MM" lấy từ địa chỉ (?month=), chỉ nhận tháng hợp lệ không ở tương lai; ngược lại là tháng này. */
+export function monthFromParam(v: string | null): string {
+  const now = currentMonth();
+  return v && /^\d{4}-(0[1-9]|1[0-2])$/.test(v) && v <= now ? v : now;
+}
+

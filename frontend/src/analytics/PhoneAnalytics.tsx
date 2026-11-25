@@ -10,18 +10,18 @@
  * - Cửa hàng và Món tốn tiền nhất: chỉ tính hóa đơn mua hàng, khoản định kỳ tách riêng.
  */
 import { useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { CalendarDays, ChevronLeft, ChevronRight, Minus, ShoppingCart, Sparkles, TrendingDown, TrendingUp } from "lucide-react";
 import { useReceiptHistory, useSpending } from "../api/hooks";
 import type { SpendingReport } from "../api/types";
 import { categoryLabel } from "../i18n";
-import { addMonths, currentMonth, formatVnd } from "../lib/text";
+import { addMonths, currentMonth, formatVnd, monthFromParam } from "../lib/text";
 import { useUpcoming7 } from "../lib/upcoming7";
 import { ReceiptRow } from "../screens/PurchaseHistory";
 import { savings } from "./askMimi";
 import { ChatChartView } from "./chatCharts";
 import type { AnalyticsRows } from "./data";
-import { at } from "./text";
+import { at, backToSpending } from "./text";
 import { CalendarView } from "./widgets";
 
 type Page = "overview" | "prices" | "receipts";
@@ -34,7 +34,7 @@ export function PhoneAnalytics({ rows, note, onAsk }: { rows: AnalyticsRows; not
   return (
     <>
       <header className="ana__top">
-        <Link to="/spending" className="icon-btn" aria-label={at.back}><ChevronLeft size={26} aria-hidden /></Link>
+        <Link to={backToSpending()} className="icon-btn" aria-label={at.back}><ChevronLeft size={26} aria-hidden /></Link>
         <h1>{at.title}</h1>
         <span className="ana__spacer" />
         <button type="button" className="btn btn--outline pa__ask" onClick={onAsk}><Sparkles size={18} aria-hidden /> {p.ask}</button>
@@ -67,7 +67,9 @@ function compare(r: SpendingReport) {
 }
 
 function Overview({ rows, onPrices }: { rows: AnalyticsRows; onPrices: () => void }) {
-  const month = currentMonth();
+  // Mở từ Sổ chi tiêu đang xem tháng khác thì hiện đúng tháng đó (?month=).
+  const [params] = useSearchParams();
+  const month = monthFromParam(params.get("month"));
   const months = [-5, -4, -3, -2, -1, 0].map((n) => addMonths(month, n));
   // Sáu lời gọi cố định (thứ tự hook không đổi); react-query dùng lại cache của Sổ chi tiêu.
   const qs = [useSpending(months[0]), useSpending(months[1]), useSpending(months[2]), useSpending(months[3]), useSpending(months[4]), useSpending(months[5])];
@@ -258,7 +260,8 @@ function Prices({ rows }: { rows: AnalyticsRows }) {
 type Kind = "all" | "own" | "delegated" | "recurring";
 
 function Receipts({ rows }: { rows: AnalyticsRows }) {
-  const [month, setMonth] = useState(currentMonth());
+  const [params] = useSearchParams();
+  const [month, setMonth] = useState(() => monthFromParam(params.get("month")));
   const [kind, setKind] = useState<Kind>("all");
   const h = useReceiptHistory();
   const isCurrent = month >= currentMonth();
