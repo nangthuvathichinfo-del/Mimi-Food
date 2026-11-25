@@ -4,15 +4,19 @@
  */
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Camera, Check, ChevronRight, Cpu, Cloud, History, ImagePlus, Loader2, Plus, Receipt, Trash2, Utensils, X } from "lucide-react";
+import { Camera, Check, ChevronRight, ChevronUp, Cpu, Cloud, History, ImagePlus, Loader2, Pencil, Plus, Receipt, Trash2, Utensils, X } from "lucide-react";
 import { MainFrame, TopBar } from "../components/AppShell";
 import { ft } from "../i18n/food";
 import { compressReceiptImage } from "../lib/image";
 import { useAuth } from "../lib/auth";
 import { analyzeMeal, AnalysisError, manualRow, type ReviewRow, type Stage } from "../food/pipeline";
 import { prepareOnDevice } from "../food/ai/webHybridEngine";
+import type { AnalyzeOpts } from "../food/ai/engine";
+import { checkDevice, currentDevice, recordOnDevice, typicalSeconds, type FoodDevice } from "../food/device";
 import { calculateNutrition, searchFoods, type CalcOut } from "../food/nutritionApi";
 import { saveMeal, thumbnail } from "../food/history";
+import { putFeedback } from "../food/foodApi";
+import { FOOD_PROMPT_VERSION } from "../food/ai/foodResult";
 import { NUTRIENT_KEYS, type InferenceStep, type NutrientKey, type Nutrients } from "../food/types";
 import "../styles/food.css";
 
@@ -49,6 +53,13 @@ export function ScanChooser() {
 
 const MAX_BYTES = 15 * 1024 * 1024;
 const OK_TYPES = ["image/jpeg", "image/png", "image/webp", "image/heic", "image/heif"];
+/** Kiểm 12 byte đầu (magic bytes): JPEG, PNG, WebP, HEIC/HEIF. Loại file đổi đuôi hoặc khai sai MIME. */
+async function looksLikeImage(f: Blob): Promise<boolean> {
+  const b = new Uint8Array(await f.slice(0, 12).arrayBuffer());
+  const s = (from: number, to: number) => String.fromCharCode(...b.slice(from, to));
+  return (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) || (b[0] === 0x89 && s(1, 4) === "PNG") ||
+    (s(0, 4) === "RIFF" && s(8, 12) === "WEBP") || s(4, 8) === "ftyp";
+}
 
 type Phase =
   | { k: "pick" }
@@ -65,18 +76,30 @@ export function FoodScan() {
   const [rows, setRows] = useState<ReviewRow[]>([]);
   const [steps, setSteps] = useState<InferenceStep[]>([]);
   const [alts, setAlts] = useState<{ list: string[]; confirm: boolean }>({ list: [], confirm: false });
+  // Stage 9: kết quả AI ban đầu, để biết người dùng xác nhận hay sửa (chỉ để đánh giá, không huấn luyện).
+  const [pred, setPred] = useState<{ scanId: string; name: string; ingredients: string[]; sent: boolean } | null>(null);
   const [servings, setServings] = useState(1);
   const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState(false);
   const run = useRef(0); // phiên phân tích; Hủy làm phiên cũ bị bỏ qua
 
   useEffect(() => () => { if (photo) URL.revokeObjectURL(photo.url); }, [photo]);
+  // Nạp sẵn Gemini Nano khi mở S02 (model đã tải thì Chrome nạp vào RAM trong lúc người dùng chọn ảnh),
+  // để bấm Phân tích là chạy ngay. Không chờ; không có Nano thì không làm gì.
+  useEffect(() => { void prepareOnDevice(undefined, 0); }, []);
+  // Hồ sơ thiết bị: máy mới / cài lại / Chrome đổi bản thì kiểm tra lại khả năng chạy Gemini Nano.
+  const native = Boolean((globalThis as unknown as { mimiNativeAI?: unknown }).mimiNativeAI);
+  const [device, setDevice] = useState<FoodDevice | null | "checking">(native ? null : "checking");
+  useEffect(() => { if (!native) currentDevice().then(setDevice, () => setDevice(null)); }, [native]);
+  const recheck = () => { setDevice("checking"); checkDevice().then(setDevice, () => setDevice(null)); };
 
   async function onFile(f: File | undefined) {
     setNotice(null);
     if (!f) return;
     if (f.type && !OK_TYPES.includes(f.type)) return setNotice(ft.pick.badType);
     if (f.size > MAX_BYTES) return setNotice(ft.pick.tooBig);
+    if (!(await looksLikeImage(f))) return setNotice(ft.pick.badType); // chặn file đổi đuôi trước khi tới AI
+    void prepareOnDevice(undefined, 0); // cử chỉ người dùng: Chrome được phép tải Nano nếu chưa có
     try {
       const blob = await compressReceiptImage(f); // thu nhỏ, bỏ EXIF (vị trí GPS) ngay trên máy
       setPhoto({ blob, url: URL.createObjectURL(blob) });
@@ -85,19 +108,24 @@ export function FoodScan() {
     }
   }
 
-  async function analyze() {
+  async function analyze(opts?: AnalyzeOpts) {
+    // Nhờ Cloud kiểm tra: giữ lại lần Nano trước đó để S05 hiện đủ đường đi (Nano → Cloud).
+    const prior = opts?.cloudOnly ? steps.filter((x) => x.task === "image-analysis") : [];
     if (!photo) return;
     const id = ++run.current;
     setSaved(false);
     setPhase({ k: "analyzing", stage: "preparing" });
     await prepareOnDevice(); // cử chỉ người dùng: Chrome nạp Gemini Nano nếu có
     try {
-      const a = await analyzeMeal(photo.blob, (stage) => id === run.current && setPhase({ k: "analyzing", stage }));
+      const a = await analyzeMeal(photo.blob, (stage) => id === run.current && setPhase({ k: "analyzing", stage }), opts);
       if (id !== run.current) return;
       setDish(a.draft.suggestedDishName);
       setRows(a.rows);
-      setSteps(a.draft.inferenceSteps);
+      setSteps([...prior.map((x) => ({ ...x, provider: x.provider + " · draft sent to Cloud" })), ...a.draft.inferenceSteps]);
       setAlts({ list: a.alternatives, confirm: a.needsConfirmation });
+      const img = [...a.draft.inferenceSteps].reverse().find((x) => x.task === "image-analysis");
+      if (!native && img?.execution === "local") setDevice(recordOnDevice(img.durationMs));
+      setPred({ scanId: a.draft.scanId, name: a.draft.suggestedDishName, ingredients: a.rows.map((r) => r.displayName), sent: false });
       setPhase({ k: "review" });
     } catch (e) {
       if (id !== run.current) return;
@@ -113,11 +141,32 @@ export function FoodScan() {
       if (!lines.length) return setNotice(ft.review.noneIncluded);
       const calc = await calculateNutrition(lines, n);
       setPhase({ k: "result", calc, at: new Date().toISOString() });
+      sendFeedback();
     } catch (e) {
       setNotice(e instanceof Error ? e.message : String(e));
     } finally {
       setBusy(false);
     }
+  }
+
+  /** Ghi một lần mỗi lần quét: người dùng giữ nguyên (correct) hay sửa (edited) kết quả AI. Lỗi thì bỏ qua. */
+  function sendFeedback() {
+    if (!pred || pred.sent) return;
+    const finalIngredients = rows.filter((r) => r.include).map((r) => r.displayName.trim());
+    const norm = (xs: string[]) => xs.map((x) => x.toLowerCase()).sort().join("|");
+    const same = dish.trim().toLowerCase() === pred.name.toLowerCase() && norm(finalIngredients) === norm(pred.ingredients);
+    const img = [...steps].reverse().find((s) => s.task === "image-analysis" && s.status === "ok");
+    setPred({ ...pred, sent: true });
+    void putFeedback(pred.scanId, {
+      verdict: same ? "correct" : "edited",
+      prediction: { name: pred.name, ingredients: pred.ingredients },
+      correction: { name: dish.trim() || pred.name, ingredients: finalIngredients },
+      alternatives: alts.list,
+      inference_source: img?.execution === "local" || img?.execution === "cloud" ? img.execution : "unknown",
+      model: img?.model ?? "",
+      prompt_version: FOOD_PROMPT_VERSION,
+      platform: "mimiNativeAI" in window ? "android" : "web",
+    }).catch(() => undefined);
   }
 
   async function save() {
@@ -137,6 +186,17 @@ export function FoodScan() {
     setSaved(true);
   }
 
+  /** Stage 13: AI không nhận ra thì người dùng tự nhập món và nguyên liệu (vẫn tra USDA). */
+  const manual = () => {
+    run.current++;
+    setDish("");
+    setRows([]);
+    setSteps(phase.k === "analyzing" ? phase.steps ?? [] : []);
+    setAlts({ list: [], confirm: false });
+    setPred(null);
+    setPhase({ k: "review" });
+  };
+
   const reset = () => {
     run.current++;
     setPhase({ k: "pick" });
@@ -146,10 +206,10 @@ export function FoodScan() {
     <MainFrame nav={false}>
       <TopBar title={phase.k === "review" ? ft.review.title : phase.k === "result" ? ft.result.title : ft.pick.title} variant="sub" />
       <div className="food page">
-        {phase.k === "pick" && <Pick photo={photo?.url} notice={notice} onFile={onFile} onAnalyze={analyze} />}
-        {phase.k === "analyzing" && <Analyzing photo={photo?.url} phase={phase} onCancel={reset} onRetry={analyze} />}
+        {phase.k === "pick" && <Pick photo={photo?.url} notice={notice} onFile={onFile} onAnalyze={() => analyze()} device={device} onRecheck={recheck} />}
+        {phase.k === "analyzing" && <Analyzing photo={photo?.url} phase={phase} onCancel={reset} onRetry={() => analyze()} onManual={manual} />}
         {phase.k === "review" && (
-          <Review dish={dish} setDish={setDish} alts={alts} rows={rows} setRows={setRows} steps={steps} busy={busy} notice={notice} onCalc={() => calculate()} />
+          <Review detected={pred?.name ?? dish} dish={dish} setDish={setDish} alts={alts} rows={rows} setRows={setRows} steps={steps} busy={busy} notice={notice} onCalc={() => calculate()} onCloud={() => analyze({ cloudOnly: true, draft: pred ? { dishName: pred.name, ingredients: pred.ingredients } : undefined })} />
         )}
         {phase.k === "result" && (
           <Result
@@ -163,7 +223,23 @@ export function FoodScan() {
   );
 }
 
-function Pick({ photo, notice, onFile, onAnalyze }: { photo?: string; notice: string | null; onFile: (f?: File) => void; onAnalyze: () => void }) {
+function DeviceLine({ device, onRecheck }: { device: FoodDevice | null | "checking"; onRecheck: () => void }) {
+  if (device === null) return null;
+  const d = ft.device;
+  if (device === "checking") return <p className="food__device" role="status"><Loader2 size={14} className="spin" aria-hidden /> {d.checking}</p>;
+  const text = device.nano === "available" ? d.available(typicalSeconds(device)) : d[device.nano];
+  return (
+    <p className={`food__device food__device--${device.nano}`} role="status">
+      {device.nano === "available" ? <Cpu size={14} aria-hidden /> : <Cloud size={14} aria-hidden />}
+      <span>{text}</span>
+      <button type="button" className="link15" onClick={onRecheck}>{d.recheck}</button>
+    </p>
+  );
+}
+
+function Pick({ photo, notice, onFile, onAnalyze, device, onRecheck }: {
+  photo?: string; notice: string | null; onFile: (f?: File) => void; onAnalyze: () => void; device: FoodDevice | null | "checking"; onRecheck: () => void;
+}) {
   const cam = useRef<HTMLInputElement>(null);
   const lib = useRef<HTMLInputElement>(null);
   return (
@@ -186,6 +262,7 @@ function Pick({ photo, notice, onFile, onAnalyze }: { photo?: string; notice: st
         </div>
       )}
       <p className="food__tip">{ft.pick.tip}</p>
+      <DeviceLine device={device} onRecheck={onRecheck} />
       <p className="food__privacy">{ft.pick.privacy}</p>
     </>
   );
@@ -193,7 +270,7 @@ function Pick({ photo, notice, onFile, onAnalyze }: { photo?: string; notice: st
 
 const STAGES: Stage[] = ["preparing", "analyzing", "normalizing", "matching"];
 
-function Analyzing({ photo, phase, onCancel, onRetry }: { photo?: string; phase: Extract<Phase, { k: "analyzing" }>; onCancel: () => void; onRetry: () => void }) {
+function Analyzing({ photo, phase, onCancel, onRetry, onManual }: { photo?: string; phase: Extract<Phase, { k: "analyzing" }>; onCancel: () => void; onRetry: () => void; onManual: () => void }) {
   const at = STAGES.indexOf(phase.stage);
   return (
     <>
@@ -213,18 +290,31 @@ function Analyzing({ photo, phase, onCancel, onRetry }: { photo?: string; phase:
         </div>
       )}
       <div className="food__actions">
-        {phase.error && <button type="button" className="btn btn--primary btn--block" onClick={onRetry}>{ft.analyzing.retry}</button>}
-        <button type="button" className="btn btn--quiet btn--block" onClick={onCancel}>{ft.analyzing.cancel}</button>
+        {phase.error ? (
+          <>
+            <button type="button" className="btn btn--primary btn--block" onClick={onCancel}>{ft.analyzing.another}</button>
+            <button type="button" className="btn btn--outline btn--block" onClick={onManual}>{ft.analyzing.manual}</button>
+            <button type="button" className="btn btn--quiet btn--block" onClick={onRetry}>{ft.analyzing.retry}</button>
+          </>
+        ) : (
+          <button type="button" className="btn btn--quiet btn--block" onClick={onCancel}>{ft.analyzing.cancel}</button>
+        )}
       </div>
     </>
   );
 }
 
-function Review({ dish, setDish, alts, rows, setRows, steps, busy, notice, onCalc }: {
-  dish: string; setDish: (s: string) => void; alts: { list: string[]; confirm: boolean }; rows: ReviewRow[]; setRows: (f: (r: ReviewRow[]) => ReviewRow[]) => void;
-  steps: InferenceStep[]; busy: boolean; notice: string | null; onCalc: () => void;
+function Review({ detected, dish, setDish, alts, rows, setRows, steps, busy, notice, onCalc, onCloud }: {
+  detected: string; dish: string; setDish: (s: string) => void; alts: { list: string[]; confirm: boolean }; rows: ReviewRow[]; setRows: (f: (r: ReviewRow[]) => ReviewRow[]) => void;
+  steps: InferenceStep[]; busy: boolean; notice: string | null; onCalc: () => void; onCloud: () => void;
 }) {
+  // Kết quả ảnh do Gemini Nano tạo ra: cho người dùng nhờ Cloud phân tích lại (Nano là model nhỏ, có thể đoán theo công thức).
+  const fromNano = [...steps].reverse().find((s) => s.task === "image-analysis")?.execution === "local";
   const [add, setAdd] = useState("");
+  const [open, setOpen] = useState<Set<string>>(new Set());
+  const toggle = (id: string) => setOpen((o) => { const n = new Set(o); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  // Stage 9: "Mimi detected: … [✓ Correct] [Edit]". AI chưa chắc thì mở sẵn phần sửa.
+  const [dishMode, setDishMode] = useState<"ask" | "correct" | "edit">(alts.confirm || !detected ? "edit" : "ask");
   const patch = (id: string, p: Partial<ReviewRow>) => setRows((rs) => rs.map((r) => (r.id === id ? { ...r, ...p } : r)));
   async function research(r: ReviewRow) {
     patch(r.id, { matchError: undefined });
@@ -238,12 +328,37 @@ function Review({ dish, setDish, alts, rows, setRows, steps, busy, notice, onCal
   return (
     <>
       <StepBadges steps={steps} />
-      <label className="food__field">
-        <span>{ft.review.dish}</span>
-        <input value={dish} onChange={(e) => setDish(e.target.value)} maxLength={120} />
-      </label>
+      {detected && (
+        <div className="food__detected">
+          <span>{ft.review.detected}</span>
+          <b>{dishMode === "edit" ? dish || detected : dish}</b>
+          {dishMode !== "edit" && (
+            <div className="food__detected-actions">
+              <button type="button" className={dishMode === "correct" ? "btn btn--primary" : "btn btn--outline"} aria-pressed={dishMode === "correct"}
+                onClick={() => { setDish(detected); setDishMode("correct"); }}>
+                <Check size={18} aria-hidden /> {dishMode === "correct" ? ft.review.confirmed : ft.review.correct}
+              </button>
+              <button type="button" className="btn btn--quiet" onClick={() => setDishMode("edit")}>{ft.review.editDish}</button>
+            </div>
+          )}
+        </div>
+      )}
+      {fromNano && (
+        <button type="button" className="link15 food__cloud-check" onClick={onCloud}>
+          <Cloud size={16} aria-hidden /> {ft.review.cloudCheck}
+        </button>
+      )}
       {alts.confirm && <p className="food__warn" role="status">{ft.review.confirmDish}</p>}
-      {alts.list.length > 0 && (
+      {steps.length > 0 && !steps.some((x) => x.task === "ingredient-normalization" && x.status === "ok") && (
+        <p className="food__warn" role="status">{ft.review.normalizeFailed}</p>
+      )}
+      {dishMode === "edit" && (
+        <label className="food__field">
+          <span>{ft.review.dish}</span>
+          <input value={dish} onChange={(e) => setDish(e.target.value)} maxLength={120} autoFocus={!alts.confirm} />
+        </label>
+      )}
+      {dishMode === "edit" && alts.list.length > 0 && (
         <div className="food__alts" role="group" aria-label={ft.review.alternatives}>
           <span>{ft.review.alternatives}</span>
           {alts.list.map((a) => (
@@ -253,41 +368,61 @@ function Review({ dish, setDish, alts, rows, setRows, steps, busy, notice, onCal
       )}
       <p className="food__tip">{ft.review.aiHint}</p>
       <ul className="food__rows">
-        {rows.map((r) => (
-          <li key={r.id} className={r.include ? "food__row" : "food__row food__row--off"}>
-            <div className="food__row-top">
-              <input className="food__name" aria-label="Ingredient" value={r.displayName} onChange={(e) => patch(r.id, { displayName: e.target.value, searchName: e.target.value })} />
+        {rows.map((r) => {
+          // S04 wireframe: [tên | USDA match | gram | sửa] một dòng; bấm Sửa mới mở phần chỉnh tên / bản ghi USDA.
+          const isOpen = open.has(r.id) || !r.fdc;
+          return (
+          <li key={r.id} className={(r.include ? "food__row" : "food__row food__row--off") + " food__row--line"}>
+            <div className="food__line">
+              {r.needsConfirmation && (
+                <input type="checkbox" aria-label={`${ft.review.include}: ${r.displayName}`} checked={r.include} onChange={(e) => patch(r.id, { include: e.target.checked })} />
+              )}
+              <div className="food__line-main">
+                <b>{r.displayName || "—"}</b>
+                <small className={r.fdc ? "" : "food__line-warn"}>
+                  {r.fdc ? `${short(r.fdc.description)} · FDC ${r.fdc.fdc_id}` : (r.matchError ?? ft.review.noMatchShort)}
+                  {r.needsConfirmation ? ` · ${ft.review.pleaseConfirm}` : ""}
+                </small>
+              </div>
               <label className="food__grams">
-                <input type="number" inputMode="decimal" min={0} max={5000} value={r.estimatedGrams}
+                <input type="number" inputMode="decimal" min={0} max={5000} value={r.estimatedGrams} aria-label={`${ft.review.grams}: ${r.displayName}`}
                   onChange={(e) => patch(r.id, { estimatedGrams: Math.max(0, Math.min(5000, Number(e.target.value) || 0)) })} />
                 <span>{ft.review.grams}</span>
               </label>
-              <button type="button" className="icon-btn" aria-label={ft.review.remove} onClick={() => setRows((rs) => rs.filter((x) => x.id !== r.id))}><Trash2 size={18} aria-hidden /></button>
+              <button type="button" className="icon-btn" aria-expanded={isOpen} aria-label={`${ft.review.editRow}: ${r.displayName}`} onClick={() => toggle(r.id)}>
+                {isOpen ? <ChevronUp size={18} aria-hidden /> : <Pencil size={18} aria-hidden />}
+              </button>
             </div>
-            <div className="food__row-meta">
-              {r.needsConfirmation && (
-                <label className="food__confirm">
-                  <input type="checkbox" checked={r.include} onChange={(e) => patch(r.id, { include: e.target.checked })} /> {ft.review.pleaseConfirm}
-                </label>
-              )}
-              <span className="food__prep">{ft.review.prep[r.preparationState]}</span>
-              {typeof r.confidence === "number" && <span className="food__conf">{ft.review.confidence(Math.round(r.confidence * 100))}</span>}
-            </div>
-            {r.candidates.length > 0 ? (
-              <label className="food__usda">
-                <span>{ft.review.usda}</span>
-                <select value={r.fdc?.fdc_id ?? ""} onChange={(e) => patch(r.id, { fdc: r.candidates.find((c) => c.fdc_id === Number(e.target.value)) })}>
-                  {r.candidates.map((c) => (
-                    <option key={c.fdc_id} value={c.fdc_id}>{c.description} · {c.data_type} · FDC {c.fdc_id}</option>
-                  ))}
-                </select>
-              </label>
-            ) : (
-              <p className="food__warn">{r.matchError ?? ft.review.noMatch}</p>
+            {isOpen && (
+              <div className="food__line-edit">
+                <div className="food__row-top">
+                  <input className="food__name" aria-label="Ingredient" value={r.displayName} onChange={(e) => patch(r.id, { displayName: e.target.value, searchName: e.target.value })} />
+                  <button type="button" className="icon-btn" aria-label={ft.review.remove} onClick={() => setRows((rs) => rs.filter((x) => x.id !== r.id))}><Trash2 size={18} aria-hidden /></button>
+                </div>
+                {(r.preparationState !== "unknown" || typeof r.confidence === "number") && (
+                  <div className="food__row-meta">
+                    {r.preparationState !== "unknown" && <span className="food__prep">{ft.review.prep[r.preparationState]}</span>}
+                    {typeof r.confidence === "number" && <span className="food__conf">{ft.review.confidence(Math.round(r.confidence * 100))}</span>}
+                  </div>
+                )}
+                {r.candidates.length > 0 ? (
+                  <label className="food__usda">
+                    <span>{ft.review.usda}</span>
+                    <select value={r.fdc?.fdc_id ?? ""} onChange={(e) => patch(r.id, { fdc: r.candidates.find((c) => c.fdc_id === Number(e.target.value)) })}>
+                      {r.candidates.map((c) => (
+                        <option key={c.fdc_id} value={c.fdc_id}>{c.description} · {c.data_type} · FDC {c.fdc_id}</option>
+                      ))}
+                    </select>
+                  </label>
+                ) : (
+                  <p className="food__warn">{r.matchError ?? ft.review.noMatch}</p>
+                )}
+                <button type="button" className="link15" onClick={() => research(r)}>{ft.review.search}</button>
+              </div>
             )}
-            <button type="button" className="link15" onClick={() => research(r)}>{ft.review.search}</button>
           </li>
-        ))}
+          );
+        })}
       </ul>
       <form className="food__add" onSubmit={(e) => { e.preventDefault(); const n = add.trim(); if (!n) return; const row = manualRow(n); setRows((rs) => [...rs, row]); setAdd(""); void research(row); }}>
         <input value={add} onChange={(e) => setAdd(e.target.value)} placeholder={ft.review.addPh} aria-label={ft.review.add} />
@@ -300,6 +435,9 @@ function Review({ dish, setDish, alts, rows, setRows, steps, busy, notice, onCal
     </>
   );
 }
+
+/** Tên bản ghi USDA rút gọn cho dòng nguyên liệu: 3 phần đầu, tối đa 30 ký tự để FDC ID vẫn hiện. */
+const short = (d: string) => { const t = d.split(",").slice(0, 3).join(",").trim(); return t.length > 30 ? t.slice(0, 29) + "…" : t; };
 
 const fmt = (v: number | undefined, unit: string) => (v === undefined ? "—" : `${unit === "kcal" ? Math.round(v) : v.toFixed(1)} ${unit}`);
 const LABEL: Record<NutrientKey, string> = { kcal: ft.result.kcal, protein_g: ft.result.protein, carbs_g: ft.result.carbs, fat_g: ft.result.fat };

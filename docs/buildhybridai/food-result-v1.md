@@ -100,3 +100,16 @@ USDA (mimi-api; bản đóng gói dùng dữ liệu mẫu) → S05 kcal/protein/
 - `isFood=false` hoặc `dishName=UNKNOWN` → web hiện lỗi "We couldn't confidently identify this meal" (kèm alternatives).
 - AI Diagnostics (Stage 11) là màn native: nhấn giữ biểu tượng app → **AI Diagnostics**. Chọn mode, bật/tắt
   quality fallback, tải Gemini Nano, xem App Check debug token và log JSONL.
+
+## Prompt food-v2 (23/11/2026)
+
+Thử thật trên Chrome PC: Nano đoán "Cuban sandwich" cho ảnh sandwich gà tây và tự thêm ham, pickles, mustard,
+peanut butter (không có trong ảnh). food-v2 sửa bằng hai cách, áp dụng cho cả web và Android:
+
+- Prompt yêu cầu liệt kê nguyên liệu NHÌN THẤY trước, rồi mới đặt tên món từ các nguyên liệu đó; cấm thêm
+  nguyên liệu chỉ vì "món này thường có". Không chắc món thì `needsConfirmation = true` (kéo theo Cloud fallback).
+- Web: trong JSON Schema, `visibleIngredients` đứng trước `dishName` (model sinh JSON theo thứ tự).
+  Android giữ thứ tự trường của `@Generable FoodResult` (đổi thứ tự constructor sẽ vỡ code gọi).
+
+S04 có thêm nút "Not right? Check again with Cloud" khi kết quả ảnh do Nano tạo: gửi lại ảnh cho Gemini Cloud
+(web: `analyzeFoodCloud`; Android: payload `cloud: true`).

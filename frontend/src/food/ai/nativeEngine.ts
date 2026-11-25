@@ -16,7 +16,7 @@ export function nativeEngine(bridge: { run(task: string, payload: string): Promi
   const call = async <T>(task: string, payload: unknown): Promise<StepResult<T>> => JSON.parse(await bridge.run(task, JSON.stringify(payload)));
   return {
     name: "native",
-    analyzeMealImage: async (image) => call<MealAnalysis>("image-analysis", { mimeType: image.type || "image/jpeg", data: await blobToBase64(image) }),
+    analyzeMealImage: async (image, opts) => call<MealAnalysis>("image-analysis", { mimeType: image.type || "image/jpeg", data: await blobToBase64(image), ...(opts?.cloudOnly ? { cloud: true } : {}), ...(opts?.draft ? { draft: opts.draft } : {}) }),
     normalizeIngredients: (names) => call<Normalized>("ingredient-normalization", { names }),
   };
 }

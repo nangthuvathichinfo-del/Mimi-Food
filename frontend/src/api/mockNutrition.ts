@@ -61,3 +61,18 @@ export function mockNutrition(method: string, url: URL, init: RequestInit): Resp
   }
   return null;
 }
+
+// Mimi Food: feedback và profile giữ trong bộ nhớ của bản dữ liệu mẫu.
+let mockProfile = { goal: "", preferences: [] as string[], avoid: [] as string[] };
+export function mockFood(method: string, url: URL, init: RequestInit): Response | null {
+  const p = url.pathname;
+  const body = () => JSON.parse(String(init.body ?? "{}"));
+  if (method === "PUT" && p.startsWith("/food/feedback/")) return json({ ...body(), scan_id: decodeURIComponent(p.slice(15)), created_at: new Date().toISOString() });
+  if (method === "GET" && p === "/food/profile") return json(mockProfile);
+  if (method === "PUT" && p === "/food/profile") {
+    const b = body();
+    mockProfile = { goal: String(b.goal ?? ""), preferences: b.preferences ?? [], avoid: b.avoid ?? [] };
+    return json({ ...mockProfile, updated_at: new Date().toISOString() });
+  }
+  return null;
+}

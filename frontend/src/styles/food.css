@@ -88,3 +88,39 @@
 .food__alts > span { font-size: 14px; color: var(--ink-2, #56618a); }
 .food__alts .chip { min-height: 36px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--line, #cfe0ff); background: #fff; color: inherit; font: inherit; cursor: pointer; }
 .food__alts .chip--on { border-color: var(--blue, #2a5bd7); background: color-mix(in srgb, var(--blue, #2a5bd7) 12%, #fff); font-weight: 600; }
+/* Stage 9: Mimi detected · [Correct] [Edit] */
+.food__detected { background: var(--paper); border-radius: 18px; padding: var(--s3); display: flex; flex-direction: column; gap: 6px; box-shadow: 0 1px 6px rgb(27 37 89 / 6%); }
+.food__detected > span { font-size: var(--fs-sm); color: var(--ink-soft); }
+.food__detected > b { font-size: var(--fs-lg, 20px); color: var(--ink); }
+.food__detected-actions { display: flex; gap: var(--s2); flex-wrap: wrap; margin-top: 4px; }
+.food__detected-actions .btn { min-height: 44px; }
+/* Stage 10: What Should I Eat Today? */
+.food__ideas { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: var(--s2); }
+.food__ideas .food__row > b { font-size: var(--fs-md); color: var(--ink); }
+.food__ideas .food__row > span, .food__ideas .food__row > small { color: var(--ink-soft); }
+.food__idea-n { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 0; font-size: var(--fs-sm); }
+.food__idea-n small { flex-basis: 100%; color: var(--ink-soft); }
+.food__sec { margin: var(--s3) 0 0; font-size: var(--fs-md); color: var(--ink); }
+.food__pick details summary { cursor: pointer; color: var(--primary, #2f5bea); font-size: var(--fs-sm); }
+.food__pick-ing { list-style: none; padding: 0; margin: var(--s2) 0; display: flex; flex-direction: column; gap: 4px; font-size: var(--fs-sm); }
+.food__pick-ing li { display: flex; justify-content: space-between; gap: var(--s2); }
+.food__pick-ing li span:last-child { color: var(--ink-soft); white-space: nowrap; }
+.food__pick-steps { margin: 0 0 var(--s2); padding-left: 1.2em; font-size: var(--fs-sm); display: flex; flex-direction: column; gap: 4px; }
+/* S04: mỗi nguyên liệu một dòng (tên · USDA · gram · sửa), bấm sửa mới mở phần chỉnh */
+.food__row--line { padding: var(--s2) var(--s3); gap: var(--s2); }
+.food__line { display: flex; align-items: center; gap: var(--s2); }
+.food__line > input[type=checkbox] { width: 20px; height: 20px; flex: none; }
+.food__line-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.food__line-main b { color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.food__line-main small { color: var(--ink-soft); font-size: var(--fs-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.food__line-main .food__line-warn { color: var(--warn, #b45309); }
+.food__line .food__grams input { width: 64px; }
+.food__line-edit { display: flex; flex-direction: column; gap: var(--s2); border-top: 1px solid rgb(27 37 89 / 8%); padding-top: var(--s2); }
+/* S02: hồ sơ thiết bị (Gemini Nano trên máy này) */
+.food__device { display: flex; align-items: flex-start; gap: 6px; margin: 0; font-size: var(--fs-xs); color: var(--ink-soft); }
+.food__device--available { color: var(--ok, #15803d); }
+.food__device .link15 { font-size: var(--fs-xs); padding: 0; }
+.food__device > span { flex: 1; min-width: 0; }
+.food__device > svg { flex: none; margin-top: 2px; }
+.food__device .link15 { flex: none; }
+.food__cloud-check { display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; font-size: var(--fs-sm); }

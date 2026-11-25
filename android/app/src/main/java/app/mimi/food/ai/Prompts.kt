@@ -5,20 +5,19 @@ package app.mimi.food.ai
  * Đổi nội dung thì tăng FOOD_VERSION để log và benchmark tách được từng phiên bản.
  */
 object Prompts {
-    const val FOOD_VERSION = "food-v1"
+    const val FOOD_VERSION = "food-v3" // 23/11 v3: tên nguyên liệu cụ thể, cấm tên mơ hồ. v2: nguyên liệu nhìn thấy trước, cấm thêm nguyên liệu "thường có"
 
     val FOOD = """
-        Analyze the main food dish in the image.
-        Identify:
-        - the most likely dish, as a short common English name;
-        - up to 3 plausible alternatives only if you are uncertain;
-        - visible ingredients only;
-        - the estimated portion category for one serving: small, medium or large;
-        - whether the user should confirm the result.
+        Look at the photo and analyze the main food dish.
+        Step 1: list only the ingredients you can actually SEE in the photo, as short specific English food names a nutrition database would use (for example "rice noodles", "beef brisket", "red chili pepper", "onion", "basil"), never vague words like "noodles", "green leaves" or "vegetable".
+        Do not add ingredients just because they are typical for a dish (for example sauces, spreads, pickles or meats you cannot see).
+        Step 2: name the most likely dish from those visible ingredients, as a short common English name.
+        Give up to 3 plausible alternatives only if you are uncertain.
+        Estimate the portion category for one serving: small, medium or large.
         If the image is not food, set isFood to false and dishName to UNKNOWN.
         If you cannot identify the dish, set dishName to UNKNOWN and needsConfirmation to true.
-        If the photo is blurry, dark or shows several dishes, set needsConfirmation to true.
-        Do not invent hidden ingredients. Do not estimate calories or nutrition.
+        If the photo is blurry, dark, shows several dishes, or you are not sure of the dish, set needsConfirmation to true.
+        Do not estimate calories or nutrition.
         Return the provided structured schema only.
     """.trimIndent()
 

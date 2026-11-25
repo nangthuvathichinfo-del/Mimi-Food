@@ -170,3 +170,50 @@ func TestCalculate(t *testing.T) {
 		t.Fatalf("empty: %+v", r3)
 	}
 }
+
+// Món chế biến có tên gần giống ("Dirty rice", "Chicken, chicken roll") không được vượt nguyên liệu cơ bản.
+func TestRankPrefersPlainIngredient(t *testing.T) {
+	cs := []Candidate{
+		{FDCID: 1, Description: "Dirty rice", DataType: "Survey (FNDDS)"},
+		{FDCID: 2, Description: "Rice, white, long-grain, regular, enriched, cooked", DataType: "SR Legacy"},
+		{FDCID: 3, Description: "Chicken, chicken roll, roasted", DataType: "Survey (FNDDS)"},
+		{FDCID: 4, Description: "Chicken, broilers or fryers, breast, meat only, cooked, roasted", DataType: "SR Legacy"},
+	}
+	if got := Rank(append([]Candidate{}, cs[:2]...), "rice", ""); got[0].FDCID != 2 {
+		t.Fatalf("rice: want plain cooked rice first, got %+v", got[0])
+	}
+	if got := Rank(append([]Candidate{}, cs[2:]...), "chicken", ""); got[0].FDCID != 4 {
+		t.Fatalf("chicken: want plain chicken first, got %+v", got[0])
+	}
+}
+
+// Tìm kiếm gọi 2 lượt (cơ bản rồi Survey/Branded), bỏ trùng; lượt phụ lỗi vẫn trả kết quả cơ bản.
+func TestSearchTwoPasses(t *testing.T) {
+	var hits int32
+	c := fakeFDC(t, 200, searchJSON, &hits)
+	got, err := c.Search(context.Background(), "egg", "", 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if hits != 2 || len(got) != 3 {
+		t.Fatalf("hits=%d len=%d", hits, len(got))
+	}
+}
+
+func TestUSDANameRewrite(t *testing.T) {
+	for in, want := range map[string]string{"Bun": "rolls hamburger", " burger  bun ": "rolls hamburger", "beef patty": "beef ground patty cooked", "egg": "egg"} {
+		if got := usdaName(in); got != want {
+			t.Errorf("%q: got %q want %q", in, got, want)
+		}
+	}
+}
+
+func TestRankPenalizesProcessed(t *testing.T) {
+	cs := []Candidate{
+		{FDCID: 1, Description: "Beef, cured, corned beef, canned", DataType: "SR Legacy"},
+		{FDCID: 2, Description: "Beef, ground, 80% lean meat / 20% fat, patty, cooked, broiled", DataType: "SR Legacy"},
+	}
+	if got := Rank(cs, "beef", "cooked"); got[0].FDCID != 2 {
+		t.Fatalf("want fresh beef first, got %+v", got[0])
+	}
+}

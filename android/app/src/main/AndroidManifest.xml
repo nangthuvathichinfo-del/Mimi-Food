@@ -26,10 +26,11 @@
             <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
         </activity>
 
-        <!-- Developer panel: nhấn giữ biểu tượng app → AI Diagnostics. -->
+        <!-- Developer panel: nhấn giữ biểu tượng app → AI Diagnostics. Không export: app khác không mở
+             được màn đổi chế độ AI / xem App Check debug token; shortcut của launcher vẫn mở được. -->
         <activity
             android:name=".ui.DiagnosticsActivity"
-            android:exported="true"
+            android:exported="false"
             android:label="@string/diagnostics" />
 
         <!-- Ảnh chụp từ camera được ghi vào cache của app qua FileProvider. -->

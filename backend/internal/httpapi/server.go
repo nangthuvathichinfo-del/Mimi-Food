@@ -192,6 +192,7 @@ type Deps struct {
 	Accounts     Accounts  // nil: DELETE /me trả 501
 	Assistant    Assistant // nil: không có POST /ai/turn (ẩn Hỏi Mimi)
 	Nutrition    Nutrition // nil: không có route /nutrition (chưa có khóa USDA)
+	Food         FoodData  // nil: không có route /food (feedback, profile của Mimi Food)
 	SignIn       SignInChecker
 	Ready        ReadinessChecker
 	Metrics      Metrics // nil: không ghi metric
@@ -222,11 +223,13 @@ type Server struct {
 	fx           FXHistory
 	assistant    Assistant
 	nutrition    Nutrition
+	food         FoodData
 	ready        ReadinessChecker
 	metrics      Metrics
 	limiter      *windowLimiter
-	shared       SharedLimiter // nil: chỉ đếm tại instance này
-	idem         idem.Store    // nil: không giữ kết quả theo Idempotency-Key
+	lookups      *windowLimiter // tra USDA (GET): giữ quota khóa USDA dùng chung, không để một người dùng hết
+	shared       SharedLimiter  // nil: chỉ đếm tại instance này
+	idem         idem.Store     // nil: không giữ kết quả theo Idempotency-Key
 
 	readTimeout    time.Duration
 	defaultTimeout time.Duration
@@ -253,8 +256,8 @@ func New(d Deps, opts ...Option) (*Server, error) {
 		log: d.Log, tokens: d.Tokens, accounts: d.Accounts, signIn: d.SignIn, appCheck: d.AppCheck, principals: d.Principals,
 		profiles: d.Profiles, receipts: d.Receipts, items: d.Items, ready: d.Ready, metrics: d.Metrics,
 		home: d.Home, spending: d.Spending, settings: d.Settings, plan: d.Plan, notes: d.Notes, orders: d.Orders,
-		recurring: d.Recurring, households: d.Households, pricing: d.Pricing, market: d.Market, priceRefresh: d.PriceRefresh, history: d.History, fx: d.FX, assistant: d.Assistant, nutrition: d.Nutrition,
-		limiter: newWindowLimiter(60), readTimeout: 55 * time.Second, defaultTimeout: 10 * time.Second,
+		recurring: d.Recurring, households: d.Households, pricing: d.Pricing, market: d.Market, priceRefresh: d.PriceRefresh, history: d.History, fx: d.FX, assistant: d.Assistant, nutrition: d.Nutrition, food: d.Food,
+		limiter: newWindowLimiter(60), lookups: newWindowLimiter(lookupsPerMinute), readTimeout: 55 * time.Second, defaultTimeout: 10 * time.Second,
 	}
 	if s.metrics == nil {
 		s.metrics = noopMetrics{}
@@ -384,9 +387,16 @@ func (s *Server) Handler() http.Handler {
 
 	// #BuildHybridAI: proxy USDA FoodData Central và bộ tính dinh dưỡng (Scan Food).
 	if s.nutrition != nil {
-		private("GET /nutrition/search", s.defaultTimeout, s.nutritionSearch)
-		private("GET /nutrition/food/{fdcId}", s.defaultTimeout, s.nutritionFood)
+		private("GET /nutrition/search", s.defaultTimeout, s.limitLookups(s.nutritionSearch))
+		private("GET /nutrition/food/{fdcId}", s.defaultTimeout, s.limitLookups(s.nutritionFood))
 		private("POST /nutrition/calculate", s.readTimeout, s.nutritionCalculate)
+	}
+	if s.food != nil {
+		private("PUT /food/feedback/{scanId}", s.defaultTimeout, s.putFoodFeedback)
+		private("GET /food/profile", s.defaultTimeout, s.getFoodProfile)
+		private("PUT /food/profile", s.defaultTimeout, s.putFoodProfile)
+		private("GET /food/devices", s.defaultTimeout, s.getFoodDevices)
+		private("PUT /food/devices/{deviceId}", s.defaultTimeout, s.putFoodDevice)
 	}
 
 	if s.accounts != nil && s.signIn != nil {

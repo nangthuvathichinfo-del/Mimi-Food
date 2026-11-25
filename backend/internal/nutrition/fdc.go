@@ -67,6 +67,8 @@ type Candidate struct {
 	Missing     []Key       `json:"missing"`
 	Score       int         `json:"score"`
 	EnergyFrom  *EnergyFrom `json:"energy_from,omitempty"`
+	// SavedAt: có khi kết quả lấy từ bản sao đã lưu (USDA đang lỗi), là thời điểm lưu.
+	SavedAt string `json:"saved_at,omitempty"`
 }
 
 // Per100g: giá trị trên 100 g. Vắng khóa = USDA không có số liệu đó.
@@ -89,6 +91,8 @@ type Food struct {
 	EnergyFrom  *EnergyFrom `json:"energy_from,omitempty"`
 	Source      string      `json:"source"`
 	RetrievedAt time.Time   `json:"retrieved_at"`
+	// Saved: lấy từ bản sao đã lưu vì USDA đang lỗi; RetrievedAt là ngày lấy từ USDA.
+	Saved bool `json:"saved,omitempty"`
 }
 
 // Client gọi FDC, có cache chi tiết theo fdcId.
@@ -101,6 +105,8 @@ type Client struct {
 
 	mu    sync.Mutex
 	foods map[int64]cached
+	found map[int64]cached // số liệu từ kết quả tìm kiếm gần đây: dự phòng khi /food/{id} lỗi hoặc chậm
+	snap  Snapshot         // nil: không có bản sao dự phòng
 }
 
 type cached struct {
@@ -133,27 +139,78 @@ func (c *Client) Search(ctx context.Context, query, prep string, pageSize int) (
 	if pageSize <= 0 || pageSize > 50 {
 		pageSize = 15
 	}
-	q := url.Values{}
-	q.Set("query", query)
-	q.Set("pageSize", strconv.Itoa(pageSize))
-	// Branded để sau cùng; vẫn lấy để món đóng gói có kết quả.
-	q.Add("dataType", "Foundation")
-	q.Add("dataType", "SR Legacy")
-	q.Add("dataType", "Survey (FNDDS)")
-	q.Add("dataType", "Branded")
-	var raw searchResponse
-	if err := c.get(ctx, "/foods/search?"+q.Encode(), &raw); err != nil {
-		return nil, err
+	query = usdaName(query)
+	// Hai lượt: nguyên liệu cơ bản (Foundation, SR Legacy) riêng một lượt, vì khi trộn chung USDA hay
+	// đẩy món chế biến (Survey/Branded: "Chicken roll", "Dirty rice") lên trước và đẩy nguyên liệu
+	// cơ bản ra khỏi trang kết quả. Lượt 2 lấy Survey (FNDDS) và Branded cho món đóng gói / món Mỹ.
+	var basic searchResponse
+	if err := c.get(ctx, "/foods/search?"+searchQuery(query, pageSize, "Foundation", "SR Legacy"), &basic); err != nil {
+		return c.searchFromSnapshot(ctx, query, prep, err)
 	}
-	out := make([]Candidate, 0, len(raw.Foods))
-	for _, f := range raw.Foods {
+	var other searchResponse
+	if err := c.get(ctx, "/foods/search?"+searchQuery(query, pageSize, "Survey (FNDDS)", "Branded"), &other); err != nil {
+		other.Foods = nil // lượt phụ lỗi: vẫn trả nguyên liệu cơ bản
+	}
+	seen := map[int64]bool{}
+	out := make([]Candidate, 0, len(basic.Foods)+len(other.Foods))
+	for _, f := range append(basic.Foods, other.Foods...) {
+		if seen[f.FDCID] {
+			continue
+		}
+		seen[f.FDCID] = true
 		per, from := fromSearch(f.FoodNutrients)
 		out = append(out, Candidate{
 			FDCID: f.FDCID, Description: f.Description, DataType: f.DataType, Brand: f.BrandOwner,
 			Per100g: per, Missing: missing(per), EnergyFrom: from,
 		})
 	}
-	return Rank(out, query, prep), nil
+	c.rememberFound(out)
+	ranked := Rank(out, query, prep)
+	if c.snap != nil && len(ranked) > 0 {
+		_ = c.snap.PutSearch(ctx, SearchKey(query, prep), ranked, c.clock().UTC()) // lưu bản sao, lỗi thì bỏ qua
+	}
+	return ranked, nil
+}
+
+func searchQuery(query string, pageSize int, dataTypes ...string) string {
+	q := url.Values{}
+	q.Set("query", query)
+	q.Set("pageSize", strconv.Itoa(pageSize))
+	for _, d := range dataTypes {
+		q.Add("dataType", d)
+	}
+	return q.Encode()
+}
+
+// rememberFound giữ số liệu của các bản ghi vừa tìm thấy (tối đa 2.000, trong TTL), cùng nguồn USDA.
+func (c *Client) rememberFound(cs []Candidate) {
+	now := c.clock()
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.found == nil || len(c.found) > 2000 {
+		c.found = map[int64]cached{}
+	}
+	for _, x := range cs {
+		c.found[x.FDCID] = cached{at: now, f: Food{
+			FDCID: x.FDCID, Description: x.Description, DataType: x.DataType, Brand: x.Brand,
+			Per100g: x.Per100g, Missing: x.Missing, EnergyFrom: x.EnergyFrom,
+			Source: "USDA FoodData Central", RetrievedAt: now.UTC(),
+		}}
+	}
+}
+
+// foodFromSearch: /food/{id} lỗi tạm thời thì dùng số liệu của chính bản ghi đó lấy từ kết quả tìm kiếm.
+func (c *Client) foodFromSearch(id int64, cause error) (Food, bool) {
+	if !fallbackable(cause) {
+		return Food{}, false
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	v, ok := c.found[id]
+	if !ok || c.clock().Sub(v.at) > c.TTL {
+		return Food{}, false
+	}
+	return v.f, true
 }
 
 // Food đọc chi tiết theo fdcId (có cache).
@@ -170,7 +227,10 @@ func (c *Client) Food(ctx context.Context, id int64) (Food, error) {
 
 	var raw detailResponse
 	if err := c.get(ctx, "/food/"+strconv.FormatInt(id, 10), &raw); err != nil {
-		return Food{}, err
+		if f, ok := c.foodFromSearch(id, err); ok {
+			return f, nil
+		}
+		return c.foodFromSnapshot(ctx, id, err)
 	}
 	per, from := fromDetail(raw.FoodNutrients)
 	f := Food{
@@ -184,6 +244,9 @@ func (c *Client) Food(ctx context.Context, id int64) (Food, error) {
 	}
 	c.foods[id] = cached{f: f, at: c.clock()}
 	c.mu.Unlock()
+	if c.snap != nil {
+		_ = c.snap.PutFood(ctx, f)
+	}
 	return f, nil
 }
 
@@ -319,4 +382,22 @@ func missing(p Per100g) []Key {
 		}
 	}
 	return out
+}
+
+// Tên thường gọi (Mỹ) → cách USDA đặt tên, để không ghép nhầm: "bun" trong USDA là "Rolls, hamburger",
+// còn tìm "bun" thì ra "Cinnamon buns, frosted". Chỉ đổi khi cả cụm khớp.
+var usdaNames = map[string]string{
+	"bun": "rolls hamburger", "buns": "rolls hamburger", "burger bun": "rolls hamburger", "hamburger bun": "rolls hamburger",
+	"hot dog bun": "rolls hot dog",
+	"beef patty":  "beef ground patty cooked", "burger patty": "beef ground patty cooked", "hamburger patty": "beef ground patty cooked",
+	"fries": "potatoes french fried", "french fries": "potatoes french fried",
+	"pulled pork": "pork shoulder cooked",
+	"toast":       "bread toasted",
+}
+
+func usdaName(q string) string {
+	if v, ok := usdaNames[strings.ToLower(strings.Join(strings.Fields(q), " "))]; ok {
+		return v
+	}
+	return q
 }

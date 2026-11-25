@@ -167,3 +167,28 @@ func (l *windowLimiter) allow(key string, now time.Time) bool {
 	l.counts[key]++
 	return l.counts[key] <= l.limit
 }
+
+// lookupsPerMinute: số lần tra USDA một người được gọi mỗi phút. Một lần quét ~10 lần tra, màn
+// "Hôm nay ăn gì" ~20; khóa USDA dùng chung cho mọi người (1.000 lần/giờ) nên phải chặn theo người.
+const lookupsPerMinute = 120
+
+// limitLookups giới hạn các lần đọc tốn quota bên ngoài (USDA) theo người dùng, như limitWrites.
+func (s *Server) limitLookups(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		uid := principalFrom(r.Context()).UID
+		now := time.Now()
+		ok := s.lookups == nil || s.lookups.allow(uid, now)
+		if ok && s.shared != nil && s.lookups != nil {
+			if allowed, err := s.shared.Allow(r.Context(), "lookup:"+uid, s.lookups.limit, now); err == nil {
+				ok = allowed
+			} else {
+				s.log.WarnContext(r.Context(), "shared lookup limit", "err", err)
+			}
+		}
+		if !ok {
+			s.writeError(w, r, apperr.New(apperr.CodeRateLimited, "Too many lookups. Wait a moment and try again."))
+			return
+		}
+		next(w, r)
+	}
+}

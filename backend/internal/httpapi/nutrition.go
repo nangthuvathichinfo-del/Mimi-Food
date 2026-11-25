@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/smartlife-lab/mimi/backend/internal/apperr"
 	"github.com/smartlife-lab/mimi/backend/internal/nutrition"
@@ -47,7 +48,11 @@ func (s *Server) nutritionSearch(w http.ResponseWriter, r *http.Request) {
 		prep = ""
 	}
 	out, err := s.nutrition.Search(r.Context(), q, prep, 15)
-	s.reply(w, r, http.StatusOK, map[string]any{"query": q, "prep": prep, "candidates": out, "source": "USDA FoodData Central"}, nutritionErr(err))
+	source := "USDA FoodData Central"
+	if len(out) > 0 && out[0].SavedAt != "" {
+		source = "USDA FoodData Central (saved copy, USDA unavailable)"
+	}
+	s.reply(w, r, http.StatusOK, map[string]any{"query": q, "prep": prep, "candidates": out, "source": source}, nutritionErr(err))
 }
 
 // GET /nutrition/food/{fdcId}
@@ -82,25 +87,54 @@ func (s *Server) nutritionCalculate(w http.ResponseWriter, r *http.Request) {
 		s.writeError(w, r, apperr.New(apperr.CodeValidation, "Add between 1 and 30 ingredients.").With("field", "lines"))
 		return
 	}
-	lines := make([]nutrition.Line, 0, len(req.Lines))
-	foods := make([]*nutrition.Food, 0, len(req.Lines))
 	for i, l := range req.Lines {
 		if l.Grams < 0 || l.Grams > 5000 {
 			s.writeError(w, r, apperr.New(apperr.CodeValidation, "Grams must be between 0 and 5000.").With("line", i))
 			return
 		}
-		line := nutrition.Line{Name: l.Name, Grams: l.Grams}
-		var food *nutrition.Food
-		if l.FDCID > 0 {
-			f, err := s.nutrition.Food(r.Context(), l.FDCID)
+	}
+	// Đọc số liệu USDA cho các dòng song song. Một dòng lỗi thì dòng đó "chưa tính" (giao diện hiện
+	// "not counted"), không làm hỏng cả phép tính; chỉ báo lỗi khi không đọc được dòng nào.
+	foods := make([]*nutrition.Food, len(req.Lines))
+	errs := make([]error, len(req.Lines))
+	var wg sync.WaitGroup
+	for i, l := range req.Lines {
+		if l.FDCID <= 0 {
+			continue
+		}
+		wg.Add(1)
+		go func(i int, id int64) {
+			defer wg.Done()
+			f, err := s.nutrition.Food(r.Context(), id)
 			if err != nil {
-				s.writeError(w, r, nutritionErr(err))
+				errs[i] = err
 				return
 			}
-			line.FDCID, line.Per100g, food = f.FDCID, f.Per100g, &f
+			foods[i] = &f
+		}(i, l.FDCID)
+	}
+	wg.Wait()
+	asked, failed := 0, 0
+	var firstErr error
+	lines := make([]nutrition.Line, 0, len(req.Lines))
+	for i, l := range req.Lines {
+		line := nutrition.Line{Name: l.Name, Grams: l.Grams}
+		if l.FDCID > 0 {
+			asked++
+			if errs[i] != nil {
+				failed++
+				if firstErr == nil {
+					firstErr = errs[i]
+				}
+			} else if f := foods[i]; f != nil {
+				line.FDCID, line.Per100g = f.FDCID, f.Per100g
+			}
 		}
 		lines = append(lines, line)
-		foods = append(foods, food)
+	}
+	if asked > 0 && failed == asked {
+		s.writeError(w, r, nutritionErr(firstErr))
+		return
 	}
 	res := nutrition.Calculate(lines, req.Servings)
 	type src struct {
@@ -108,12 +142,17 @@ func (s *Server) nutritionCalculate(w http.ResponseWriter, r *http.Request) {
 		Description string `json:"description"`
 		DataType    string `json:"data_type"`
 		RetrievedAt string `json:"retrieved_at"`
+		Saved       bool   `json:"saved,omitempty"`
 	}
 	sources := []src{}
+	source := "USDA FoodData Central"
 	for _, f := range foods {
 		if f != nil {
-			sources = append(sources, src{f.FDCID, f.Description, f.DataType, f.RetrievedAt.Format("2006-01-02T15:04:05Z")})
+			sources = append(sources, src{f.FDCID, f.Description, f.DataType, f.RetrievedAt.Format("2006-01-02T15:04:05Z"), f.Saved})
+			if f.Saved {
+				source = "USDA FoodData Central (saved copy, USDA unavailable)"
+			}
 		}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"result": res, "sources": sources, "source": "USDA FoodData Central"})
+	writeJSON(w, http.StatusOK, map[string]any{"result": res, "sources": sources, "source": source})
 }

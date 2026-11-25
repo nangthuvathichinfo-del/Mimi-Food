@@ -110,3 +110,18 @@ func TestNutritionRoutesOffWithoutKey(t *testing.T) {
 		t.Fatalf("routes must be off without a USDA key")
 	}
 }
+
+// Checklist bảo mật mục 10 / test 7: tra USDA liên tục bị chặn theo người dùng (khóa USDA dùng chung).
+func TestNutritionLookupsRateLimited(t *testing.T) {
+	s := newNutritionServer(t, fakeNutrition{})
+	s.lookups = newWindowLimiter(3)
+	h := s.Handler()
+	for i := 0; i < 3; i++ {
+		if rec, _ := do(h, "GET", "/api/nutrition/search?q=egg", "owner-tok", ""); rec.Code != 200 {
+			t.Fatalf("lookup %d: %d", i, rec.Code)
+		}
+	}
+	if rec, _ := do(h, "GET", "/api/nutrition/food/3", "owner-tok", ""); rec.Code != 429 {
+		t.Fatalf("4th lookup in a minute must be limited, got %d %s", rec.Code, rec.Body)
+	}
+}

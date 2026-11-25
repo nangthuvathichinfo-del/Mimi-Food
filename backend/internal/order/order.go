@@ -220,7 +220,8 @@ type Service struct {
 	rateAsOf  string
 	log       *slog.Logger
 	now       func() time.Time
-	market    MarketPrices // nil: chỉ bán theo catalog Sandbox
+	market    MarketPrices  // nil: chỉ bán theo catalog Sandbox
+	receipts  ReceiptPrices // nil: bỏ qua lựa chọn giá hóa đơn cũ
 }
 
 // MarketPrices là bảng giá chung (package market); giỏ online lấy giá Channel3 từ đây.
@@ -254,6 +255,64 @@ type Pick struct {
 	PriceVND int64  `json:"price_vnd"` // giá mỗi đơn vị lúc người dùng xem
 }
 
+// ReceiptPrices là giá đơn vị mới nhất trên hóa đơn đã lưu của người dùng (fsstore.Store.Prices).
+type ReceiptPrices interface {
+	Prices(ctx context.Context, uid string, groups []string) ([]domain.LastPrice, error)
+}
+
+// WithReceiptPrices cho phép giỏ online bán món theo giá hóa đơn cũ người dùng đã chọn. Không gọi
+// thì lựa chọn "receipt" bị bỏ qua (an toàn mặc định: không bao giờ tin giá từ client).
+func (s *Service) WithReceiptPrices(r ReceiptPrices) *Service {
+	s.receipts = r
+	return s
+}
+
+type storePrice struct {
+	store string
+	price int64
+}
+
+// receiptPrices tra giá hóa đơn cho các món người dùng chọn nguồn "receipt": ưu tiên đúng cửa hàng
+// đã chọn, không có thì cửa hàng rẻ nhất (giống CartItem.BestStore của Kế hoạch).
+func (s *Service) receiptPrices(ctx context.Context, uid string, lines []plan.Line, picks map[string]Pick) map[string]storePrice {
+	if s.receipts == nil || len(picks) == 0 {
+		return nil
+	}
+	var keys []string
+	for _, l := range lines {
+		if pk, ok := picks[l.Key]; ok && pk.Source == "receipt" {
+			keys = append(keys, l.Key)
+		}
+	}
+	if len(keys) == 0 {
+		return nil
+	}
+	lp, err := s.receipts.Prices(ctx, uid, keys)
+	if err != nil {
+		if s.log != nil {
+			s.log.WarnContext(ctx, "basket receipt prices failed", "err", err)
+		}
+		return nil
+	}
+	match, best := map[string]storePrice{}, map[string]storePrice{}
+	for _, x := range lp {
+		if x.Unit <= 0 {
+			continue
+		}
+		v := storePrice{store: x.Store, price: int64(x.Unit)}
+		if want := picks[x.GroupKey].Store; want != "" && x.Store == want {
+			match[x.GroupKey] = v
+		}
+		if b, ok := best[x.GroupKey]; !ok || v.price < b.price || (v.price == b.price && v.store < b.store) {
+			best[x.GroupKey] = v
+		}
+	}
+	for k, v := range match {
+		best[k] = v
+	}
+	return best
+}
+
 // noCatalog: không có hàng mẫu; mọi món lấy từ giá đã khảo (shop ảo).
 type noCatalog struct{ at time.Time }
 
@@ -270,11 +329,12 @@ type onlineOffer struct {
 // onlineProducts: giá shop ảo bán cho từng dòng kế hoạch, theo nước của người mua. Thứ tự:
 // giá người dùng đã chọn ở So sánh giá (picks), rồi giá Channel3 rẻ nhất, rồi giá rẻ nhất mọi
 // nguồn. SnapshotVND là giá người dùng đã xem; giá hiện tại cao hơn quá dung sai thì hỏi lại.
-func (s *Service) onlineProducts(ctx context.Context, country string, lines []plan.Line, picks map[string]Pick) map[string]onlineOffer {
+func (s *Service) onlineProducts(ctx context.Context, uid, country string, lines []plan.Line, picks map[string]Pick) map[string]onlineOffer {
 	out := map[string]onlineOffer{}
 	if s.market == nil || len(lines) == 0 {
 		return out
 	}
+	receiptPrice := s.receiptPrices(ctx, uid, lines, picks)
 	ids := make([]string, len(lines))
 	for i, l := range lines {
 		ids[i] = market.ItemID(country, l.Name)
@@ -306,11 +366,16 @@ func (s *Service) onlineProducts(ctx context.Context, country string, lines []pl
 		// Giao hàng giả lập vài phút nên ETA là hôm nay, không hỏi lại vì "giao trễ".
 		off := onlineOffer{Product: Product{Key: l.Key, Name: l.Name, Unit: unit, PackQty: 1, EtaDays: 0, Category: CategoryHousehold}}
 		if picked && pk.Source == "receipt" {
-			// Giá hóa đơn cũ không nằm trong bảng giá chung: shop ảo bán đúng giá người dùng đã chọn.
-			off.SnapshotVND, off.OfferVND = pk.PriceVND, pk.PriceVND
-			off.Store, off.Source = pk.Store, pk.Source
-			out[l.Key] = off
-			continue
+			// Giá hóa đơn cũ không nằm trong bảng giá chung: shop ảo bán theo giá trên hóa đơn đã lưu
+			// của chính người dùng (server tra lại), không theo số client gửi (checklist bảo mật mục 12).
+			// Số client gửi chỉ là giá người dùng đã xem, làm mốc cho price guard.
+			if rp, ok := receiptPrice[l.Key]; ok {
+				off.SnapshotVND, off.OfferVND = pk.PriceVND, rp.price
+				off.Store, off.Source = rp.store, pk.Source
+				out[l.Key] = off
+				continue
+			}
+			picked = false // không có hóa đơn khớp: bỏ lựa chọn, dùng giá khảo được như khi không chọn
 		}
 		var cur *market.Price
 		if picked {
@@ -424,7 +489,7 @@ func (s *Service) Basket(ctx context.Context, p authz.Principal, keys []string, 
 		// giá khảo được (Channel3, Gemini, hóa đơn cũ), không trộn hàng mẫu Mimi Mart Sandbox.
 		cat = noCatalog{at: s.now()}
 	}
-	b := buildBasket(cat, s.onlineProducts(ctx, p.Country, lines, picks), lines, keys, today)
+	b := buildBasket(cat, s.onlineProducts(ctx, p.UID, p.Country, lines, picks), lines, keys, today)
 	b.VNDPerUSD, b.AmountUSD = s.vndPerUSD, ToUSD(b.TotalVND, s.vndPerUSD)
 	b.RateSource, b.RateAsOf = s.rateSrc, s.rateAsOf
 	m, err := s.store.Mandate(ctx, p.UID)

@@ -41,15 +41,3 @@ export function Account() {
   );
 }
 
-export function TodayMeal() {
-  return (
-    <main className="frame">
-      <TopBar title={t.meal.title} variant="sub" />
-      <div className="page empty">
-        <h2>{t.meal.heading}</h2>
-        <p>{t.meal.body}</p>
-        <Link className="btn btn--quiet" to="/">{t.common.backHome}</Link>
-      </div>
-    </main>
-  );
-}

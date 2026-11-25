@@ -132,6 +132,9 @@ sched price-sync "0 2 * * *"
 echo "  chạy tỷ giá lần đầu"; gcloud run jobs execute mimi-job-fx-sync --region "$REGION" --wait --quiet >/dev/null || echo "  (chưa lấy được tỷ giá, 6h sáng mai lịch sẽ chạy lại)"
 
 say "5/7 Cấu hình web Firebase cho frontend"
+# Mimi Food (#BuildHybridAI): Firebase AI Logic gọi Gemini Developer API cho phần Cloud của Scan Your Meal.
+gcloud services enable firebasevertexai.googleapis.com generativelanguage.googleapis.com aiplatform.googleapis.com --quiet || \
+  echo "  (chưa bật được API Firebase AI Logic: mở Firebase console → AI Logic → Get started)"
 TOKEN="$(gcloud auth print-access-token)"
 API="https://firebase.googleapis.com/v1beta1/projects/$PROJECT/webApps"
 APP_ID="$(curl -fsS -H "Authorization: Bearer $TOKEN" "$API" | python3 -c 'import json,sys; a=json.load(sys.stdin).get("apps",[]); print(a[0]["appId"] if a else "")')"
@@ -148,6 +151,8 @@ print("VITE_FIREBASE_APP_ID="+c["appId"])
 print("VITE_USE_EMULATORS=false")' > "$ROOT/frontend/.env.production"
 KEY="$(gcloud recaptcha keys list --filter="displayName=mimi-web" --format='value(name)' 2>/dev/null | head -1)"
 [ -n "$KEY" ] && echo "VITE_RECAPTCHA_ENTERPRISE_KEY=${KEY##*/}" >> "$ROOT/frontend/.env.production"
+# Gemini Cloud qua Vertex AI (mặc định, tính vào Google Cloud billing/credit dùng thử). AI_BACKEND=googleai để quay lại Gemini Developer API.
+if [ "${AI_BACKEND:-vertex}" = vertex ]; then echo "VITE_AI_BACKEND=vertex" >> "$ROOT/frontend/.env.production"; fi
 [ -n "$PAYPAL_CLIENT_ID" ] && echo "VITE_PAYPAL_CLIENT_ID=$PAYPAL_CLIENT_ID" >> "$ROOT/frontend/.env.production"
 [ -n "$AG_STUDIO_LICENSE" ] && echo "VITE_AG_STUDIO_LICENSE=$AG_STUDIO_LICENSE" >> "$ROOT/frontend/.env.production"
 echo "  đã ghi frontend/.env.production"

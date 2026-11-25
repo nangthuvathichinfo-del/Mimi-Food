@@ -2,8 +2,9 @@
  * Luồng Scan Food: ảnh → AI (local/cloud) → chuẩn hóa (local khi được) → ghép USDA → người dùng xác nhận.
  * Tiến trình báo theo trạng thái thật của từng bước (S03), không giả lập.
  */
-import { foodAI } from "./ai/engine";
+import { foodAI, type AnalyzeOpts } from "./ai/engine";
 import { StepError } from "./ai/webHybridEngine";
+import { friendlyAIError } from "./ai/errors";
 import { searchFoods } from "./nutritionApi";
 import type { DraftIngredient, FdcCandidate, FoodAnalysisDraft, InferenceStep } from "./types";
 
@@ -32,7 +33,7 @@ export class AnalysisError extends Error {
 
 const stepOf = (e: unknown): InferenceStep | null => (e instanceof StepError ? e.step : null);
 
-export async function analyzeMeal(image: Blob, onStage: (s: Stage) => void): Promise<Analysis> {
+export async function analyzeMeal(image: Blob, onStage: (s: Stage) => void, opts?: AnalyzeOpts): Promise<Analysis> {
   const steps: InferenceStep[] = [];
   onStage("preparing");
   const ai = await foodAI();
@@ -40,14 +41,14 @@ export async function analyzeMeal(image: Blob, onStage: (s: Stage) => void): Pro
   onStage("analyzing");
   let analysis;
   try {
-    const r = await ai.analyzeMealImage(image);
+    const r = await ai.analyzeMealImage(image, opts);
     steps.push(...(r.earlierSteps ?? []), r.step);
     analysis = r.value;
   } catch (e) {
     const s = stepOf(e);
     if (e instanceof StepError) steps.push(...e.earlierSteps);
     if (s) steps.push(s);
-    throw new AnalysisError(e instanceof Error ? e.message : String(e), steps);
+    throw new AnalysisError(e instanceof StepError ? e.message : friendlyAIError(e), steps);
   }
 
   // Chuẩn hóa tên cho USDA: tác vụ chữ, chạy trên máy khi có Gemini Nano. Lỗi thì giữ tên từ bước ảnh.
@@ -55,13 +56,14 @@ export async function analyzeMeal(image: Blob, onStage: (s: Stage) => void): Pro
   let ingredients = analysis.ingredients;
   try {
     const r = await ai.normalizeIngredients(ingredients.map((i) => `${i.displayName} (${i.searchName}, ${i.preparationState})`));
-    steps.push(r.step);
+    steps.push(...(r.earlierSteps ?? []), r.step);
     ingredients = ingredients.map((i, k) => ({
       ...i,
       searchName: r.value[k].searchName || i.searchName,
       preparationState: r.value[k].preparationState !== "unknown" ? r.value[k].preparationState : i.preparationState,
     }));
   } catch (e) {
+    if (e instanceof StepError) steps.push(...e.earlierSteps);
     const s = stepOf(e);
     if (s) steps.push(s);
   }

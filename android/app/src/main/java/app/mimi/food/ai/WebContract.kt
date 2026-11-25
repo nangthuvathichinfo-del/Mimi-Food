@@ -25,6 +25,9 @@ object WebContract {
 
     /** Gram một suất VỪA của nguyên liệu hay gặp (giống TYPICAL_GRAMS ở frontend/src/food/ai/foodResult.ts). */
     private val typicalGrams: List<Pair<Regex, Int>> = listOf(
+        "\\b(garlic|ginger|herb|parsley|cilantro|basil|oregano|thyme|rosemary|dill|mint|chive|scallion|green onion|spring onion|spice|black pepper|chili flake|salt|seasoning|sesame|seeds?)" to 5,
+        "\\b(chili|chile|jalape)" to 10,
+        "\\b(broth|stock|soup)" to 250,
         "\\b(rice|pasta|spaghetti|noodle|quinoa|mashed potato|fries|french fries|potato)" to 150,
         "\\b(chicken|beef|steak|pork|turkey|salmon|fish|tuna|shrimp|tofu|lamb|meatball|patty|sausage)" to 120,
         "\\b(bacon|ham)" to 30,
