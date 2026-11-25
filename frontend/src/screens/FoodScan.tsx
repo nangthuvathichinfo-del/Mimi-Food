@@ -2,6 +2,7 @@
  * #BuildHybridAI 2026 — Mimi AI Scan (S01) và Scan Food (S02–S05), theo bản thiết kế bàn giao 17/11.
  * Scan Receipt giữ nguyên luồng cũ (/scan). Scan Food không tạo giao dịch, không trừ kho.
  */
+import { IngredientIcon } from "../food/IngredientIcon";
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Camera, Check, ChevronRight, ChevronUp, Cpu, Cloud, History, ImagePlus, Loader2, Pencil, Plus, Receipt, Trash2, Utensils, X } from "lucide-react";
@@ -430,6 +431,7 @@ function Review({ detected, dish, setDish, alts, rows, setRows, steps, busy, not
               {r.needsConfirmation && (
                 <input type="checkbox" aria-label={`${ft.review.include}: ${r.displayName}`} checked={r.include} onChange={(e) => patch(r.id, { include: e.target.checked })} />
               )}
+              <IngredientIcon name={r.displayName} usda={r.fdc?.description} />
               <div className="food__line-main">
                 <b>{r.displayName || "—"}</b>
                 <small className={r.fdc ? "" : "food__line-warn"}>

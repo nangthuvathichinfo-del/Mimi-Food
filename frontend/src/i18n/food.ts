@@ -64,6 +64,11 @@ const en = {
     unsupported: "Gemini Nano needs Google Chrome on a computer. Photos are analyzed in the Cloud.",
     unknown: "Couldn't check Gemini Nano on this device. Photos go to Cloud when needed.",
   },
+  groups: {
+    veg: "Vegetables", fruit: "Fruit", meat: "Meat", poultry: "Poultry", seafood: "Seafood", egg: "Eggs",
+    dairy: "Dairy", grain: "Grains & starch", flour: "Flour & baking", oil: "Oils & fats", spice: "Spices & sauces",
+    nuts: "Beans & nuts", drink: "Drinks", other: "Other",
+  },
   nano: {
     readyApp: "On-device AI (Gemini Nano) is ready on this phone",
     offerTitle: "Download on-device AI",
@@ -140,6 +145,11 @@ const vi: typeof en = {
     unavailable: "Máy này không chạy được Gemini Nano. Ảnh được phân tích trên Cloud.",
     unsupported: "Gemini Nano cần Google Chrome trên máy tính. Ảnh được phân tích trên Cloud.",
     unknown: "Chưa kiểm tra được Gemini Nano trên máy này. Ảnh đi Cloud khi cần.",
+  },
+  groups: {
+    veg: "Rau củ", fruit: "Trái cây", meat: "Thịt", poultry: "Gia cầm", seafood: "Hải sản", egg: "Trứng",
+    dairy: "Sữa", grain: "Tinh bột", flour: "Bột", oil: "Dầu mỡ", spice: "Gia vị",
+    nuts: "Đậu, hạt", drink: "Đồ uống", other: "Khác",
   },
   nano: {
     readyApp: "AI trên máy (Gemini Nano) đã sẵn sàng trên điện thoại này",

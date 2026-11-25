@@ -12,6 +12,7 @@ import { getProfile, putProfile, type FoodProfile } from "../food/foodApi";
 import { listMeals } from "../food/history";
 import { estimateSuggestion, suggestMeals } from "../food/mealIdeas";
 import { DishArt, IdeaArt } from "../food/DishArt";
+import { IngredientIcon } from "../food/IngredientIcon";
 import { CURATED, curatedNutrition, type CuratedDish } from "../food/curated";
 import type { MealSuggestion } from "../food/ai/suggest";
 import type { CalcOut } from "../food/nutritionApi";
@@ -56,7 +57,7 @@ function CuratedCard({ d }: { d: CuratedDish }) {
         <ul className="food__pick-ing">
           {d.ingredients.map((i) => {
             const id = fdc.get(i.name);
-            return <li key={i.name}><span>{i.name}</span><span>{i.grams} g{id ? ` · ${m.fdc(id)}` : ""}</span></li>;
+            return <li key={i.name}><span className="food__ing-name"><IngredientIcon name={i.name} size={24} />{i.name}</span><span>{i.grams} g{id ? ` · ${m.fdc(id)}` : ""}</span></li>;
           })}
         </ul>
         <ol className="food__pick-steps">{d.steps.map((s) => <li key={s}>{s}</li>)}</ol>
@@ -147,7 +148,9 @@ export function MealIdeas() {
                       <IdeaArt />
                       <div><b>{s.name}</b>{s.why && <span>{s.why}</span>}</div>
                     </div>
-                    <small>{s.ingredients.join(", ")}</small>
+                    <ul className="food__ing-chips">
+                      {s.ingredients.map((g) => <li key={g}><IngredientIcon name={g} size={20} />{g}</li>)}
+                    </ul>
                     {e?.calc ? (
                       <Nutrition e={e} />
                     ) : e?.error ? (
