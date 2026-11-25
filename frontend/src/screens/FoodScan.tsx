@@ -240,6 +240,56 @@ function DeviceLine({ device, onRecheck }: { device: FoodDevice | null | "checki
   );
 }
 
+type NanoBridge = { nanoStatus?: () => Promise<string>; nanoDownload?: (onProgress: (pct: number) => void) => Promise<string> };
+const LATER_KEY = "mimi.nano.later";
+
+/**
+ * App Android: Gemini Nano do Android (AICore) quản lý, SDK không tự tải. Màn Scan Food tự kiểm tra và mời
+ * người dùng tải ngay tại đây (không bắt vào AI Diagnostics). Chưa có Nano thì ảnh vẫn đi Cloud.
+ */
+function NativeNano() {
+  const bridge = (window as unknown as { mimiNativeAI?: NanoBridge }).mimiNativeAI;
+  const [st, setSt] = useState<"checking" | "AVAILABLE" | "DOWNLOADABLE" | "DOWNLOADING" | "UNAVAILABLE" | "FAILED" | "OTHER">("checking");
+  const [pct, setPct] = useState(-1);
+  const [later, setLater] = useState(() => { try { return sessionStorage.getItem(LATER_KEY) === "1"; } catch { return false; } });
+  useEffect(() => {
+    if (!bridge?.nanoStatus) return setSt("OTHER");
+    bridge.nanoStatus().then((s) => setSt(["AVAILABLE", "DOWNLOADABLE", "DOWNLOADING", "UNAVAILABLE"].includes(s) ? (s as typeof st) : "OTHER"), () => setSt("OTHER"));
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const n = ft.nano;
+  const start = () => {
+    if (!bridge?.nanoDownload) return;
+    setSt("DOWNLOADING"); setPct(-1);
+    bridge.nanoDownload((p) => setPct(p)).then(() => setSt("AVAILABLE"), () => setSt("FAILED"));
+  };
+  if (st === "checking" || st === "OTHER") return null;
+  if (st === "AVAILABLE") return <p className="food__device food__device--available" role="status"><Cpu size={14} aria-hidden /><span>{n.readyApp}</span></p>;
+  if (st === "UNAVAILABLE") return <p className="food__device" role="status"><Cloud size={14} aria-hidden /><span>{n.unavailableApp}</span></p>;
+  if (st === "DOWNLOADING") return (
+    <div className="food__nano" role="status">
+      <p><Loader2 size={14} className="spin" aria-hidden /> {pct >= 0 ? n.downloading(pct) : n.busy}</p>
+      {pct >= 0 && <div className="food__nanobar"><span style={{ width: `${pct}%` }} /></div>}
+    </div>
+  );
+  if (st === "FAILED") return (
+    <div className="food__nano" role="alert">
+      <p>{n.failed}</p>
+      <button type="button" className="btn btn--outline btn--block" onClick={start}>{n.retry}</button>
+    </div>
+  );
+  if (later) return <p className="food__device" role="status"><Cloud size={14} aria-hidden /><span>{n.offerTitle}</span><button type="button" className="link15" onClick={() => setLater(false)}>{n.download}</button></p>;
+  return (
+    <div className="food__nano">
+      <p className="food__nano-title"><Cpu size={16} aria-hidden /> {n.offerTitle}</p>
+      <p>{n.offerBody}</p>
+      <div className="food__nano-actions">
+        <button type="button" className="btn btn--primary" onClick={start}>{n.download}</button>
+        <button type="button" className="btn btn--quiet" onClick={() => { setLater(true); try { sessionStorage.setItem(LATER_KEY, "1"); } catch { /* bỏ qua */ } }}>{n.later}</button>
+      </div>
+    </div>
+  );
+}
+
 function Pick({ photo, notice, onFile, onAnalyze, device, onRecheck }: {
   photo?: string; notice: string | null; onFile: (f?: File) => void; onAnalyze: () => void; device: FoodDevice | null | "checking"; onRecheck: () => void;
 }) {
@@ -265,7 +315,7 @@ function Pick({ photo, notice, onFile, onAnalyze, device, onRecheck }: {
         </div>
       )}
       <p className="food__tip">{ft.pick.tip}</p>
-      <DeviceLine device={device} onRecheck={onRecheck} />
+      {"mimiNativeAI" in window ? <NativeNano /> : <DeviceLine device={device} onRecheck={onRecheck} />}
       <p className="food__privacy">{"mimiNativeAI" in window ? ft.pick.privacyApp : ft.pick.privacy}</p>
     </>
   );

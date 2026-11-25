@@ -64,6 +64,17 @@ const en = {
     unsupported: "Gemini Nano needs Google Chrome on a computer. Photos are analyzed in the Cloud.",
     unknown: "Couldn't check Gemini Nano on this device. Photos go to Cloud when needed.",
   },
+  nano: {
+    readyApp: "On-device AI (Gemini Nano) is ready on this phone",
+    offerTitle: "Download on-device AI",
+    offerBody: "Gemini Nano analyzes photos right on this phone: faster, private, and it works offline. About 1–2 GB, Wi-Fi recommended. Until then photos are analyzed in the Cloud.",
+    download: "Download", later: "Not now",
+    downloading: (p: number) => (p >= 0 ? `Downloading Gemini Nano… ${p}%` : "Downloading Gemini Nano…"),
+    busy: "Android is downloading Gemini Nano. Photos go to Cloud until it's ready.",
+    failed: "The download didn't finish. Check Wi-Fi and storage, then try again.",
+    retry: "Try again",
+    unavailableApp: "This phone can't run Gemini Nano. Photos are analyzed in the Cloud.",
+  },
   history: { title: "Food History", empty: "No saved meals yet.", del: "Delete", scan: "Scan a meal", localNote: "Saved on this device." },
 };
 
@@ -129,6 +140,17 @@ const vi: typeof en = {
     unavailable: "Máy này không chạy được Gemini Nano. Ảnh được phân tích trên Cloud.",
     unsupported: "Gemini Nano cần Google Chrome trên máy tính. Ảnh được phân tích trên Cloud.",
     unknown: "Chưa kiểm tra được Gemini Nano trên máy này. Ảnh đi Cloud khi cần.",
+  },
+  nano: {
+    readyApp: "AI trên máy (Gemini Nano) đã sẵn sàng trên điện thoại này",
+    offerTitle: "Tải AI chạy trên máy",
+    offerBody: "Gemini Nano phân tích ảnh ngay trên điện thoại: nhanh hơn, riêng tư, chạy được khi mất mạng. Khoảng 1–2 GB, nên dùng Wi-Fi. Trong lúc chưa tải, ảnh được phân tích trên Cloud.",
+    download: "Tải về", later: "Để sau",
+    downloading: (p: number) => (p >= 0 ? `Đang tải Gemini Nano… ${p}%` : "Đang tải Gemini Nano…"),
+    busy: "Android đang tải Gemini Nano. Ảnh đi Cloud cho tới khi tải xong.",
+    failed: "Chưa tải xong. Kiểm tra Wi-Fi và dung lượng máy rồi thử lại.",
+    retry: "Thử lại",
+    unavailableApp: "Điện thoại này không chạy được Gemini Nano. Ảnh được phân tích trên Cloud.",
   },
   history: { title: "Lịch sử món ăn", empty: "Chưa lưu bữa nào.", del: "Xóa", scan: "Quét một bữa", localNote: "Lưu trên máy này." },
 };

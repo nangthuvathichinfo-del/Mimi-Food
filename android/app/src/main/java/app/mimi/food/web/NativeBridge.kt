@@ -11,6 +11,7 @@ import app.mimi.food.ai.AiSettings
 import app.mimi.food.ai.AnalysisFailed
 import app.mimi.food.ai.Attempt
 import app.mimi.food.ai.HybridFoodEngine
+import app.mimi.food.ai.OnDeviceModel
 import app.mimi.food.ai.Prompts
 import app.mimi.food.ai.WebContract
 import app.mimi.food.data.Device
@@ -87,6 +88,33 @@ class NativeBridge(private val ctx: Context, private val web: WebView, private v
         }
     }
 
+    /** Trạng thái Gemini Nano cho màn Scan Food (AVAILABLE / DOWNLOADABLE / DOWNLOADING / UNAVAILABLE). */
+    @JavascriptInterface
+    fun nanoStatus(id: String) {
+        scope.launch {
+            val ok = withContext(Dispatchers.Main) { Origins.isAllowed(web.url, allowed) }
+            val out = if (ok) OnDeviceModel.status() else "blocked"
+            resolve(id, ok, out)
+        }
+    }
+
+    /** Người dùng bấm "Tải về" ở Scan Food: tải Gemini Nano, báo tiến độ qua window.__mimiNanoProgress(pct). */
+    @JavascriptInterface
+    fun nanoDownload(id: String) {
+        scope.launch {
+            val ok = withContext(Dispatchers.Main) { Origins.isAllowed(web.url, allowed) }
+            if (!ok) return@launch resolve(id, false, "blocked")
+            val out = OnDeviceModel.downloadWithPercent { pct ->
+                scope.launch(Dispatchers.Main) { web.evaluateJavascript("window.__mimiNanoProgress && window.__mimiNanoProgress($pct)", null) }
+            }
+            resolve(id, out == "AVAILABLE", out)
+        }
+    }
+
+    private suspend fun resolve(id: String, ok: Boolean, out: String) = withContext(Dispatchers.Main) {
+        web.evaluateJavascript("window.__mimiNativeResolve(${JSONObject.quote(id)}, $ok, ${JSONObject.quote(out)})", null)
+    }
+
     @JavascriptInterface
     fun info(): String = JSONObject()
         .put("platform", "android")
@@ -152,6 +180,11 @@ class NativeBridge(private val ctx: Context, private val web: WebView, private v
 (function(){
   if (window.mimiNativeAI || !window.MimiAndroid) return;
   var pending = {}, seq = 0;
+  function call(send){
+    return new Promise(function(resolve, reject){
+      var id = String(++seq); pending[id] = {resolve: resolve, reject: reject}; send(id);
+    });
+  }
   window.__mimiNativeResolve = function(id, ok, s){
     var p = pending[id]; if (!p) return; delete pending[id];
     if (ok) p.resolve(s); else p.reject(new Error(s));
@@ -163,7 +196,12 @@ class NativeBridge(private val ctx: Context, private val web: WebView, private v
         window.MimiAndroid.run(id, task, payload);
       });
     },
-    info: function(){ return JSON.parse(window.MimiAndroid.info()); }
+    info: function(){ return JSON.parse(window.MimiAndroid.info()); },
+    nanoStatus: function(){ return call(function(id){ window.MimiAndroid.nanoStatus(id); }); },
+    nanoDownload: function(onProgress){
+      window.__mimiNanoProgress = onProgress || null;
+      return call(function(id){ window.MimiAndroid.nanoDownload(id); });
+    }
   };
   window.mimiNativeAuth = {
     googleIdToken: function(){

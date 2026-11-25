@@ -124,3 +124,10 @@
 .food__device > svg { flex: none; margin-top: 2px; }
 .food__device .link15 { flex: none; }
 .food__cloud-check { display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; font-size: var(--fs-sm); }
+/* App Android: mời tải Gemini Nano ngay trong Scan Food */
+.food__nano { display: flex; flex-direction: column; gap: var(--s2); padding: var(--s3); border-radius: var(--r-ctl); background: var(--paper); border: 1px solid var(--sky-line); font-size: var(--fs-sm); color: var(--ink-soft); }
+.food__nano p { margin: 0; display: flex; gap: 6px; align-items: flex-start; }
+.food__nano-title { color: var(--ink); font-weight: 600; }
+.food__nano-actions { display: flex; gap: var(--s2); flex-wrap: wrap; }
+.food__nanobar { height: 6px; border-radius: 3px; background: var(--sky-line); overflow: hidden; }
+.food__nanobar span { display: block; height: 100%; background: var(--blue, #2F6BFF); transition: width .3s; }
