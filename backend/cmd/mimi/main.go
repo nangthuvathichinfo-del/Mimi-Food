@@ -143,7 +143,7 @@ func serveAPI(ctx context.Context, cfg config.Config, log *slog.Logger, store *f
 	if err != nil {
 		return err
 	}
-	orders.WithRateInfo(cfg.VNDRateSource, cfg.VNDRateAsOf).WithMarket(store) // giá Channel3 cho giỏ online
+	orders.WithRateInfo(cfg.VNDRateSource, cfg.VNDRateAsOf).WithMarket(store).WithReceiptPrices(store) // giá Channel3 + giá hóa đơn cũ (server tra) cho giỏ online
 	cards, err := newCards(cfg)
 	if err != nil {
 		return err

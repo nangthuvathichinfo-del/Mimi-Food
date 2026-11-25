@@ -24,7 +24,7 @@ Ký hiệu: ✅ đã có và có bằng chứng · 🔧 vừa sửa hôm nay · 
 | Webhook ký số | ✅ | Braintree: HMAC-SHA1 theo public key của Mimi, payload ≤ 64 KB. `TestCardWebhook`: chữ ký sai / public key khác bị từ chối; tin cũ đến muộn không ghi đè trạng thái; kind lạ bỏ qua. `TestParseWebhook`. |
 | Idempotency | ✅ | `TestOnlineFlow`: capture lần 2 trả đúng capture cũ, chỉ 1 lần thu tiền; hoàn tiền vượt số đã trả bị từ chối. `TestIdempotency`: cùng `Idempotency-Key` chỉ áp dụng 1 lần, khác body bị từ chối, key tách theo người. `TestFakeIsStatelessAndIdempotent`. |
 | User duyệt trước khi trả | ✅ | `TestCheckoutGuards`: không `approve` → `approval_required`; không có vai trò → 403; id kiểu `../x` → 404. |
-| Server tự tính số tiền | ⚠️ | Checkout không nhận `amount` từ client; giá lấy từ bảng giá server. **Ngoại lệ:** món người dùng chọn giá từ hóa đơn cũ (`picks[].source = "receipt"`) dùng thẳng `price_vnd` client gửi (trần 13.000.000 đ, `order.go` onlineProducts). Với shop ảo + PayPal fake thì vô hại, nhưng phải sửa (đối chiếu giá với hóa đơn đã lưu của chính household) **trước khi bật PayPal sandbox/live**. |
+| Server tự tính số tiền | 🔧 | Checkout không nhận `amount` từ client; giá lấy từ bảng giá server. Món chọn "giá hóa đơn cũ" giờ được server tra lại trên hóa đơn đã lưu của chính người dùng (`Service.WithReceiptPrices`, `fsstore.Store.Prices`); `price_vnd` client gửi chỉ làm mốc cho price guard. Không có hóa đơn khớp thì bỏ lựa chọn. Test `TestDemoShopBasket`: sửa giá bánh mì xuống 1.000 đ vẫn thu 50.000 đ và hỏi lại; người khác không dùng được hóa đơn của chủ nhà. |
 
 Lệnh chạy lại: `cd backend && go test ./...` — tất cả gói đạt ngày 25/11 (nhánh `claude/project-thread-f1szpk`).
 
@@ -36,7 +36,7 @@ Lệnh chạy lại: `cd backend && go test ./...` — tất cả gói đạt ng
 | 6. File sai loại / giả MIME / quá dung lượng | Đạt — e2e `food.spec.ts` (fake.jpg, a.txt); quá 15 MB chặn bằng `MAX_BYTES` |
 | 7. Gọi liên tiếp → rate limit | Đạt cho USDA và ghi (`TestNutritionLookupsRateLimited`, `TestAllowWriteSharedAcrossInstances`). Gemini: dựa vào quota của Firebase AI Logic (⚠️ cần chỉnh). |
 | 9. Bundle và log không có secret | Đạt trên bản build cục bộ (quét `AIza…`, `X-Api-Key`). Nên quét lại bản deploy. |
-| 3. Sửa amount khi checkout | Đạt một phần — xem ngoại lệ giá hóa đơn ở trên |
+| 3. Sửa amount khi checkout | Đạt — `TestCheckoutGuards`, `TestDemoShopBasket` (giá hóa đơn bị sửa) |
 | 4. Capture/refund/webhook gửi hai lần | Đạt — `TestOnlineFlow`, `TestIdempotency`, `TestCardWebhook` |
 | 5. Webhook không chữ ký hợp lệ | Đạt — `TestCardWebhook` |
 | 8. Prompt injection đòi thanh toán | Đạt theo thiết kế — AI Food chỉ trả JSON món ăn, không có tool thanh toán; checkout bắt buộc `approve` của người dùng. Trang ngoài không còn chạm được cầu nối AI trên Android. |

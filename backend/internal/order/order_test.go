@@ -12,6 +12,7 @@ import (
 	"github.com/smartlife-lab/mimi/backend/internal/apperr"
 	"github.com/smartlife-lab/mimi/backend/internal/authz"
 	"github.com/smartlife-lab/mimi/backend/internal/braintree"
+	"github.com/smartlife-lab/mimi/backend/internal/domain"
 	"github.com/smartlife-lab/mimi/backend/internal/market"
 	"github.com/smartlife-lab/mimi/backend/internal/paypal"
 	"github.com/smartlife-lab/mimi/backend/internal/plan"
@@ -86,6 +87,23 @@ func (m *memStore) CardOrder(_ context.Context, txnID string) (string, string, e
 type planLines []plan.Line
 
 func (p planLines) OpenLines(context.Context, string) ([]plan.Line, error) { return p, nil }
+
+// memReceipts: giá hóa đơn đã lưu, theo người dùng.
+type memReceipts map[string][]domain.LastPrice
+
+func (m memReceipts) Prices(_ context.Context, uid string, groups []string) ([]domain.LastPrice, error) {
+	want := map[string]bool{}
+	for _, g := range groups {
+		want[g] = true
+	}
+	var out []domain.LastPrice
+	for _, x := range m[uid] {
+		if want[x.GroupKey] {
+			out = append(out, x)
+		}
+	}
+	return out, nil
+}
 
 type fakeVerifier struct{ obs []Observed }
 
@@ -492,6 +510,10 @@ func TestDemoShopBasket(t *testing.T) {
 			{Store: "Kroger", PriceVND: 100_000, Local: 4, Currency: "USD", Source: "gemini_search"},
 		}},
 	})
+	svc.WithReceiptPrices(memReceipts{us.UID: {
+		{GroupKey: "bread", Store: "Walmart", Unit: 45_000},
+		{GroupKey: "bread", Store: "CVS", Unit: 50_000},
+	}})
 	b, err := svc.Basket(ctx, us, nil, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -533,6 +555,24 @@ func TestDemoShopBasket(t *testing.T) {
 	b, _ = svc.Basket(ctx, us, nil, picks)
 	if b.Decision.Result != Ask || b.Decision.Reasons[0].Code != "price_guard" {
 		t.Fatalf("%+v", b.Decision)
+	}
+	// Checklist bảo mật mục 12 / test 3: sửa price_vnd của giá hóa đơn trong request không làm đổi
+	// số tiền thu; server lấy giá trên hóa đơn đã lưu, số client gửi chỉ là mốc để hỏi lại.
+	b, _ = svc.Basket(ctx, us, []string{"bread"}, map[string]Pick{"bread": {Source: "receipt", Store: "CVS", PriceVND: 1_000}})
+	if len(b.Lines) != 1 || b.Lines[0].UnitPriceVND != 50_000 || b.Lines[0].RefStore != "CVS" || b.Decision.Result != Ask {
+		t.Fatalf("tampered receipt price: %+v %+v", b.Lines, b.Decision)
+	}
+	// Cửa hàng không có trên hóa đơn nào: lấy cửa hàng rẻ nhất trên hóa đơn.
+	b, _ = svc.Basket(ctx, us, []string{"bread"}, map[string]Pick{"bread": {Source: "receipt", Store: "Nowhere", PriceVND: 45_000}})
+	if len(b.Lines) != 1 || b.Lines[0].UnitPriceVND != 45_000 || b.Lines[0].RefStore != "Walmart" {
+		t.Fatalf("unknown store: %+v", b.Lines)
+	}
+	// Người khác không dùng được hóa đơn của chủ nhà; món không có hóa đơn thì bỏ lựa chọn.
+	stranger := us
+	stranger.UID = "stranger"
+	b, _ = svc.Basket(ctx, stranger, []string{"bread"}, map[string]Pick{"bread": {Source: "receipt", Store: "CVS", PriceVND: 1_000}})
+	if len(b.Lines) != 0 || len(b.Missing) != 1 {
+		t.Fatalf("receipt pick without receipt: %+v", b)
 	}
 	// Giá hóa đơn cũ vô lý (quá trần) thì bỏ qua lựa chọn đó.
 	b, _ = svc.Basket(ctx, us, []string{"bread"}, map[string]Pick{"bread": {Source: "receipt", PriceVND: maxPickVND + 1}})
