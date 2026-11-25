@@ -11,6 +11,22 @@ import { startPwaUpdates } from "./app/pwaUpdate";
 
 startPwaUpdates();
 
+// Sau mỗi lần deploy, file JS của các màn tải sau (Phân tích chi tiêu, Scan…) đổi tên và bản cũ bị xóa khỏi
+// Hosting. Trang đang mở từ bản cũ (nhất là app Android giữ WebView lâu) bấm vào màn đó sẽ không tải được và
+// trông như "bấm không ra". Khi đó tải lại trang một lần để lấy bản mới.
+window.addEventListener("vite:preloadError", (e) => {
+  try {
+    // Chống vòng lặp: chỉ tải lại nếu lần trước đã cách hơn 30 giây.
+    const last = Number(sessionStorage.getItem("mimi.reloadedForChunk") || 0);
+    if (Date.now() - last < 30_000) return;
+    sessionStorage.setItem("mimi.reloadedForChunk", String(Date.now()));
+  } catch {
+    /* không có bộ nhớ: vẫn tải lại */
+  }
+  e.preventDefault();
+  location.reload();
+});
+
 // Giao diện mới (Mimi UI Redesign Spec): bật mặc định, tắt bằng VITE_UI_V2=0 khi build.
 // Thử nhanh trên máy: thêm ?uiv2=0 hoặc ?uiv2=1 vào địa chỉ, lựa chọn được nhớ trên máy đó.
 (() => {
