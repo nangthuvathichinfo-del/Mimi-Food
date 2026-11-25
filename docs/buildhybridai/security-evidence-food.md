@@ -13,7 +13,7 @@ Ký hiệu: ✅ đã có và có bằng chứng · 🔧 vừa sửa hôm nay · 
 | Phân quyền từng resource (IDOR) | ✅ + 🔧 test | Mọi route `/food/*` lấy uid từ token, dữ liệu nằm dưới `users/{uid}/...`; id trên URL chỉ là khóa con. Test mới `TestFoodDevicesScopedToCaller`: B không đọc được và không ghi đè được thiết bị của A dù dùng đúng id; không token → 401. |
 | Firestore deny-by-default | ✅ | `backend/firestore.rules`: `allow read, write: if false` cho mọi document; client chỉ đi qua API. |
 | Logs không chứa token / dữ liệu nhạy cảm | ✅ | Log HTTP chỉ ghi route, mã, thời gian; không ghi header Authorization. Lỗi USDA đổi sang mã ổn định, không lộ URL (`TestNutritionUpstreamErrorsHideDetails`). Ảnh món ăn không lên server: Nano xử lý trên máy, Cloud nhận qua Firebase AI Logic; ảnh đã bỏ EXIF/GPS trước khi gửi. |
-| Chi phí AI: quota, giới hạn payload/token, rate limit, cảnh báo ngân sách | 🔧 + ⚠️ | 🔧 Gemini Cloud giới hạn `maxOutputTokens` 2048; ảnh thu về tối đa 1024 px. 🔧 Tra USDA giới hạn 120 lần/phút/người (`TestNutritionLookupsRateLimited`), ghi giới hạn 60 lần/phút/người (đã có). ✅ App Check Enforced trên AI Logic: chỉ app thật gọi được Gemini. ⚠️ Người dùng cần: đặt **budget alert** và hạ **quota theo người dùng** của Firebase AI Logic (xem dưới). |
+| Chi phí AI: quota, giới hạn payload/token, rate limit, cảnh báo ngân sách | 🔧 + ⚠️ | 🔧 Gemini Cloud giới hạn `maxOutputTokens` 2048; ảnh thu về tối đa 1024 px. 🔧 Tra USDA giới hạn 120 lần/phút/người (`TestNutritionLookupsRateLimited`), ghi giới hạn 60 lần/phút/người (đã có). ✅ App Check Enforced trên AI Logic: chỉ app thật gọi được Gemini. ✅ Người dùng báo đã đặt **budget alert** và hạ **quota theo người dùng** của Firebase AI Logic xuống ~20 lần/phút (25/11, làm trên console; chưa có ảnh chụp làm bằng chứng). |
 | Cầu nối AI trên Android chỉ cho trang của Mimi (25/11) | 🔧 | Trước đây WebView không chặn điều hướng: bấm link cửa hàng (Channel3, Calendar) là trang ngoài mở ngay trong WebView và gọi được `MimiAndroid.run` → Gemini bằng App Check của app (tốn tiền AI, sai quyền tối thiểu). Giờ: link ngoài mở bằng trình duyệt của máy (`shouldOverrideUrlLoading`), shim chỉ cài cho origin của Mimi, và `NativeBridge.run` kiểm lại origin trang hiện tại trước khi chạy (lần bị chặn ghi `bridge_blocked`, chỉ ghi origin). Test JVM `OriginsTest` (tên miền giả, `@`, http, file:, javascript:, data:). `DiagnosticsActivity` không còn export. |
 | Giới hạn upload trước bước AI | 🔧 | Chặn loại file (allowlist MIME), quá 15 MB, và giờ kiểm **magic bytes** (JPEG/PNG/WebP/HEIC) nên file đổi đuôi bị chặn. Ảnh được vẽ lại qua canvas (bỏ EXIF, chỉ còn pixel). Test e2e: `fake.jpg` chứa `<script>` bị từ chối. |
 
@@ -42,7 +42,7 @@ Lệnh chạy lại: `cd backend && go test ./...` — tất cả gói đạt ng
 | 8. Prompt injection đòi thanh toán | Đạt theo thiết kế — AI Food chỉ trả JSON món ăn, không có tool thanh toán; checkout bắt buộc `approve` của người dùng. Trang ngoài không còn chạm được cầu nối AI trên Android. |
 | 2, 10 | Không thuộc Food hoặc ⏳ (backup) |
 
-## Việc người dùng cần làm (Google Cloud console, project mimi-food-devpost)
+## Việc trên Google Cloud console (project mimi-food-devpost) — người dùng báo đã làm 25/11
 
 1. **Budget alert:** Billing → Budgets & alerts → Create budget, phạm vi project mimi-food-devpost, số tiền ví dụ 500.000 đ, cảnh báo 50% / 90% / 100%. Lưu ý: đây là cảnh báo, không tự dừng chi tiêu.
 2. **Quota Gemini theo người dùng:** IAM & Admin → Quotas, lọc "Firebase AI Logic" (firebasevertexai.googleapis.com), sửa "requests per minute per user" xuống khoảng 20 (mặc định 100).
