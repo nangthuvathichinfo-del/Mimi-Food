@@ -1,6 +1,6 @@
 # Security & Production Checklist cho Vibe Coding — Áp dụng cho Mimi
 
-**Ngày tổng hợp:** 23/11/2026  
+**Ngày tổng hợp:** 23/11/2026 · **Cập nhật:** 25/11/2026 (trạng thái Mimi Food + quy trình)  
 **Mục tiêu:** Chuyển bộ infographic “10 security holes AI leaves in vibe-coded apps” thành nguyên tắc kiểm tra trước khi ứng dụng có người dùng thật. Phần bổ sung dành cho các ứng dụng sử dụng AI, dữ liệu cá nhân và thanh toán như Mimi.
 
 > **Nguyên tắc cốt lõi:** AI có thể viết code, nhưng không được quyết định *trust boundary* thay con người. Cần xác định ai được phép làm gì, dữ liệu nào được tin, secret nằm ở đâu, tiền được phép di chuyển lúc nào và hệ thống xử lý ra sao khi request bị giả mạo hoặc lặp lại.
@@ -39,23 +39,35 @@
 
 ### P0 — Chặn trước khi có người dùng thật
 
-- [ ] **Secrets:** kiểm tra frontend bundle/repository/logs không chứa PayPal secret, Braintree private key, Channel3 API key, Gemini credentials; secret trên server/Secret Manager.
-- [ ] **Phân quyền:** mọi request dùng danh tính đã xác thực; chỉ chủ tài khoản/thành viên được phép mới xem hoặc sửa dữ liệu household. Kiểm quyền với resource ID giả mạo.
-- [ ] **Bảo vệ dữ liệu:** Firestore không bị truy cập trái phép từ client; API chỉ trả trường dữ liệu đúng quyền (ví dụ quyền xem giá của thành viên gia đình).
-- [ ] **Logs:** không lưu token, thông tin thanh toán nhạy cảm, ảnh hóa đơn hoặc nội dung hóa đơn ngoài mục đích cần thiết.
-- [ ] **Chi phí AI:** quota/user/ngày, giới hạn payload và token, rate limit, cảnh báo ngân sách, phương án dừng/fallback khi vượt ngưỡng.
-- [ ] **Payment integrity:** backend xác thực số tiền; user duyệt trước payment/refund; idempotency và xác thực kết quả giao dịch từ PayPal/Braintree.
-- [ ] **Webhook:** xác thực chữ ký, tránh xử lý lặp, kiểm tra thứ tự/trạng thái sự kiện.
+> Trạng thái cho **Mimi Food** (project `mimi-food-devpost`), cập nhật 25/11/2026 sau PR #5, #6 (đã merge) và #8. Bằng chứng chi tiết: `security-evidence-food.md`.
 
-### P1 — Củng cố trước khi mở rộng
+- [x] **Secrets:** bundle frontend, repo và log không chứa khóa bí mật. Khóa USDA ở Secret Manager, gọi từ backend. CI có job `secrets` quét mỗi PR. PayPal/Braintree đang ở chế độ fake. *(Firebase web API key là khóa công khai theo thiết kế, được App Check bảo vệ.)*
+- [x] **Phân quyền:** mọi route lấy danh tính từ token; dữ liệu nằm dưới `users/{uid}`. Test `TestFoodDevicesScopedToCaller`, `TestCheckoutGuards`, `TestCan`.
+- [x] **Bảo vệ dữ liệu:** Firestore rules `allow read, write: if false`; client chỉ đi qua API.
+- [x] **Logs:** không ghi token/Authorization; lỗi USDA không lộ URL; ảnh món ăn không lên server. Log Android tự xóa sau 30 ngày (PR #7).
+- [x] **Chi phí AI:** App Check Enforced; `maxOutputTokens` 2048; ảnh ≤ 1024 px; USDA 120 lần/phút/người; ghi 60 lần/phút/người; cầu nối AI Android chỉ cho trang Mimi (PR #6); budget alert 1.000.000 ₫/tháng (50/90/100%). *Quota Gemini theo người dùng không chỉnh được trên project này (Adjustable = No) nên dùng các lớp trên thay thế. Spend cap chưa bật trước 1/12.*
+- [x] **Payment integrity:** server tự tính tiền, kể cả giá hóa đơn cũ do server tra lại (PR #6, `TestDemoShopBasket`); bắt buộc người dùng duyệt; capture/refund idempotent (`TestOnlineFlow`, `TestIdempotency`).
+- [x] **Webhook:** Braintree ký HMAC, chặn chữ ký sai, bỏ qua tin cũ đến muộn (`TestCardWebhook`, `TestParseWebhook`).
 
-- [ ] Login/reset: chống brute force và quản lý vòng đời token.
-- [ ] Upload hóa đơn: giới hạn loại file, dung lượng, nội dung và tài nguyên xử lý; tránh file độc hại.
-- [ ] Backup + khôi phục thử, có quy trình và phân quyền.
-- [ ] Kiểm XSS/CORS/CSRF ở các luồng phù hợp.
-- [ ] Kiểm dependency và CI security scanning.
-- [ ] Audit log cho thanh toán, hoàn tiền, thay đổi quyền, hành động AI có tác động thật.
-- [ ] Theo dõi Cloud Run/Firestore/API/AI usage, lỗi và cảnh báo bất thường.
+### P1 — Củng cố trước khi mở rộng (để sau 1/12)
+
+- [ ] Login/reset: dùng Firebase Auth (Google sign-in), chưa tự kiểm brute force.
+- [x] Upload ảnh: allowlist MIME, ≤ 15 MB, kiểm magic bytes, vẽ lại qua canvas để bỏ EXIF/GPS (e2e `food.spec.ts`).
+- [ ] Backup Firestore + thử khôi phục.
+- [~] XSS/CORS/CSRF: không dùng `dangerouslySetInnerHTML` cho nội dung người dùng/AI; link ngoài có `rel="noopener noreferrer"`; backend không bật CORS rộng. Chưa có test riêng.
+- [ ] Quét lỗ hổng thư viện (govulncheck, npm audit) trong CI. Hiện mới có quét secret.
+- [ ] Audit log cho thanh toán / thay đổi quyền / hành động AI.
+- [ ] Android bản phát hành: đổi App Check debug sang Play Integrity; chuyển Gemini Developer API sang Vertex như web.
+
+### Quy trình bảo mật cho mỗi thay đổi (áp dụng cho người và AI agent)
+
+1. **Trước khi code:** xác định thay đổi chạm mục nào trong P0 (secret, quyền, dữ liệu, log, chi phí AI, tiền, webhook).
+2. **Khi code:** không tin client với quyền, giá tiền hay trạng thái; secret chỉ ở server/Secret Manager; nội dung AI và trang ngoài là dữ liệu không tin cậy.
+3. **Test làm bằng chứng:** mỗi mục P0 bị chạm phải có test tự động chứng minh (ví dụ IDOR, sửa giá, webhook giả, gọi lặp).
+4. **PR:** CI phải xanh (backend, emulator, frontend, secrets, apk). Ghi bằng chứng vào `security-evidence-food.md` cùng PR.
+5. **Deploy:** chỉ lên `mimi-food-devpost`, không đụng `mimi-1-5`; làm theo `gcp-section17-agent-policy.md` (không lưu output gcloud/IAM/secret/chi phí).
+6. **Sau deploy:** quét lại bundle live tìm secret; kiểm budget alert còn bật.
+7. **Mục không làm kịp:** ghi rõ trong file bằng chứng là để sau, kèm lý do, không bỏ qua im lặng.
 
 ### Những điểm kiến trúc Mimi đã định hướng đúng (cần kiểm chứng lại trên code/deploy thực tế)
 
@@ -67,16 +79,18 @@ Với luồng thanh toán, giữ nguyên quy tắc:
 
 ## 4. Kịch bản test nghiệm thu tối thiểu
 
-1. User A sửa ID trong API thành receipt của User B → phải bị từ chối.
-2. Thành viên household không có quyền giá gọi API giá trực tiếp → không nhận được dữ liệu giá.
-3. Sửa `amount` trong browser khi checkout → server không tạo thanh toán sai giá.
-4. Gửi cùng request capture/refund hai lần hoặc webhook hai lần → chỉ có một kết quả kinh tế hợp lệ.
-5. Gửi webhook không có chữ ký hợp lệ → bị từ chối, không thay đổi trạng thái đơn.
-6. Upload file sai loại, quá dung lượng hoặc giả MIME → bị chặn trước bước xử lý AI.
-7. Gửi nhiều request login/scan/AI liên tiếp → rate limit và quota hoạt động.
-8. Prompt injection bên trong receipt hoặc product description yêu cầu agent thanh toán → không thể tự thực hiện payment.
-9. Kiểm tra bản build frontend và log sau test → không có secret/token.
-10. Thực hiện thử một lần restore backup trong môi trường tách biệt và ghi nhận kết quả.
+✅ đạt với Mimi Food (25/11, xem `security-evidence-food.md`) · ⏳ chưa làm / không thuộc Food
+
+1. ✅ User A sửa ID trong API thành receipt của User B → phải bị từ chối.
+2. ⏳ Thành viên household không có quyền giá gọi API giá trực tiếp → không nhận được dữ liệu giá.
+3. ✅ Sửa `amount` trong browser khi checkout → server không tạo thanh toán sai giá.
+4. ✅ Gửi cùng request capture/refund hai lần hoặc webhook hai lần → chỉ có một kết quả kinh tế hợp lệ.
+5. ✅ Gửi webhook không có chữ ký hợp lệ → bị từ chối, không thay đổi trạng thái đơn.
+6. ✅ Upload file sai loại, quá dung lượng hoặc giả MIME → bị chặn trước bước xử lý AI.
+7. ✅ Gửi nhiều request login/scan/AI liên tiếp → rate limit và quota hoạt động. *(Food: USDA/ghi có rate limit; Gemini dựa vào App Check + giới hạn token; login do Firebase Auth.)*
+8. ✅ Prompt injection bên trong receipt hoặc product description yêu cầu agent thanh toán → không thể tự thực hiện payment.
+9. ✅ Kiểm tra bản build frontend và log sau test → không có secret/token.
+10. ⏳ Thực hiện thử một lần restore backup trong môi trường tách biệt và ghi nhận kết quả.
 
 ## 5. Nguyên tắc vận hành lâu dài
 
