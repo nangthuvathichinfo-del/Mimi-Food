@@ -3,7 +3,7 @@
  * - animated: thân nhún nhẹ, ăng-ten cam lắc, mắt chớp. Tự dừng khi máy bật giảm chuyển động.
  * - Dùng chung một hình cho mọi cỡ: 132px ở màn chào, 52px ở đầu Trang chủ, 32px ở góc màn con.
  */
-export function MimiMark({ size = 56, animated = false, label = "Mimi AI" }: { size?: number; animated?: boolean; label?: string | null }) {
+export function MimiMark({ size = 56, animated = false, label = "Mimi Food" }: { size?: number; animated?: boolean; label?: string | null }) {
   const a11y = label ? { role: "img", "aria-label": label } : { "aria-hidden": true as const };
   return (
     <svg width={size} height={size} viewBox="0 0 64 64" className={animated ? "mm mm--live" : "mm"} {...a11y}>
@@ -24,12 +24,12 @@ export function MimiMark({ size = 56, animated = false, label = "Mimi AI" }: { s
   );
 }
 
-/** Đầu Trang chủ: logo + chữ "Mimi AI" + ngôi sao cam (theo mimi-logo-demo.html). */
+/** Đầu Trang chủ: logo + chữ "Mimi Food" + ngôi sao cam (theo mimi-logo-demo.html). */
 export function MimiBrand({ animated = true }: { animated?: boolean }) {
   return (
     <span className="brand">
       <MimiMark size={52} animated={animated} label={null} />
-      <span className="brand__name">Mimi AI</span>
+      <span className="brand__name">Mimi Food</span>
       <svg width="18" height="18" viewBox="0 0 24 24" fill="#FF8A3D" aria-hidden="true" className="brand__star">
         <path d="M12 2l2.2 6.3L21 10l-6.8 1.7L12 18l-2.2-6.3L3 10l6.8-1.7z" />
       </svg>
