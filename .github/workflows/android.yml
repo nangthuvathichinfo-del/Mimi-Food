@@ -57,7 +57,19 @@ jobs:
           else
             echo "::warning::No GOOGLE_SERVICES_JSON secret: APK will run on-device only (cloud disabled)"
           fi
-      - run: ./gradlew --no-daemon testDebugUnitTest assembleDebug
+      # APK mở bản Mimi web live (đăng nhập Google native, USDA thật qua mimi-api) thay vì bản dữ liệu mẫu.
+      # Đổi bằng biến repo MIMI_WEB_URL; đặt giá trị "bundled" để quay về bản đóng gói dữ liệu mẫu.
+      - name: Build APK
+        env:
+          MIMI_WEB_URL_VAR: ${{ vars.MIMI_WEB_URL }}
+        run: |
+          case "$MIMI_WEB_URL_VAR" in
+            bundled) export MIMI_WEB_URL="" ;;
+            "") export MIMI_WEB_URL="https://mimi-food-devpost.web.app" ;;
+            *) export MIMI_WEB_URL="$MIMI_WEB_URL_VAR" ;;
+          esac
+          echo "Web URL: ${MIMI_WEB_URL:-bundled sample data}"
+          ./gradlew --no-daemon testDebugUnitTest assembleDebug
       - uses: actions/upload-artifact@v4
         with:
           name: mimi-food-apk

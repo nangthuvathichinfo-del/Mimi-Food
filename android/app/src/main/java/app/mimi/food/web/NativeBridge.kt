@@ -1,5 +1,6 @@
 package app.mimi.food.web
 
+import android.app.Activity
 import android.content.Context
 import android.util.Base64
 import android.webkit.JavascriptInterface
@@ -58,6 +59,27 @@ class NativeBridge(private val ctx: Context, private val web: WebView, private v
                 }
             } catch (e: Exception) {
                 false to (e.message ?: e.javaClass.simpleName)
+            }
+            withContext(Dispatchers.Main) {
+                web.evaluateJavascript("window.__mimiNativeResolve(${JSONObject.quote(id)}, $ok, ${JSONObject.quote(out)})", null)
+            }
+        }
+    }
+
+    /** Đăng nhập Google native (Credential Manager) → Google ID token cho web. Chỉ trang của Mimi. */
+    @JavascriptInterface
+    fun googleSignIn(id: String) {
+        scope.launch {
+            val (ok, out) = withContext(Dispatchers.Main) {
+                if (!Origins.isAllowed(web.url, allowed)) return@withContext false to "blocked"
+                val activity = ctx as? Activity ?: return@withContext false to "No activity"
+                try {
+                    true to NativeAuth.googleIdToken(activity)
+                } catch (e: NativeAuth.Cancelled) {
+                    false to NativeAuth.CANCELLED
+                } catch (e: Exception) {
+                    false to (e.message ?: e.javaClass.simpleName)
+                }
             }
             withContext(Dispatchers.Main) {
                 web.evaluateJavascript("window.__mimiNativeResolve(${JSONObject.quote(id)}, $ok, ${JSONObject.quote(out)})", null)
@@ -142,6 +164,14 @@ class NativeBridge(private val ctx: Context, private val web: WebView, private v
       });
     },
     info: function(){ return JSON.parse(window.MimiAndroid.info()); }
+  };
+  window.mimiNativeAuth = {
+    googleIdToken: function(){
+      return new Promise(function(resolve, reject){
+        var id = String(++seq); pending[id] = {resolve: resolve, reject: reject};
+        window.MimiAndroid.googleSignIn(id);
+      });
+    }
   };
 })();
 """

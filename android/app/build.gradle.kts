@@ -73,6 +73,10 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.9.2")
     implementation("androidx.exifinterface:exifinterface:1.4.1")
     implementation("androidx.webkit:webkit:1.12.1")
+    // Đăng nhập Google native cho Mimi web trong WebView (Google chặn OAuth trong WebView).
+    implementation("androidx.credentials:credentials:1.5.0")
+    implementation("androidx.credentials:credentials-play-services-auth:1.5.0")
+    implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
 
     testImplementation("junit:junit:4.13.2")
 }

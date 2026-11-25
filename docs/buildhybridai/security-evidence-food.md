@@ -62,3 +62,10 @@ Play Integrity không giúp được vì APK cài ngoài Play Store không đư�
 Các hướng: (a) giám khảo gửi debug token để mình thêm; (b) gắn sẵn một debug token chung vào APK (luật cuộc thi
 cho phép debug token; rủi ro: ai giải nén APK cũng gọi được Gemini bằng credit của project tới khi xóa token, giảm
 bằng budget alert + xóa token sau 16/12); (c) để Cloud trên APK chỉ cho video demo, giám khảo thử Cloud ở bản web.
+
+## Đăng nhập Google native trong APK (25/11)
+
+- Google ID token chỉ trả cho trang thuộc origin cho phép (`Origins.isAllowed` kiểm lại trong `NativeBridge.googleSignIn`), không ghi log, không lưu trên máy; web đổi ngay thành phiên Firebase bằng `signInWithCredential`.
+- Backend không đổi: vẫn xác thực Firebase ID token và kiểm quyền từng resource (test IDOR ở trên vẫn áp dụng).
+- Đăng nhập lại cho thao tác nhạy cảm (xóa tài khoản) dùng `reauthenticateWithCredential` với token mới, nên `auth_time` vẫn mới.
+
