@@ -263,7 +263,7 @@ function Pick({ photo, notice, onFile, onAnalyze, device, onRecheck }: {
       )}
       <p className="food__tip">{ft.pick.tip}</p>
       <DeviceLine device={device} onRecheck={onRecheck} />
-      <p className="food__privacy">{ft.pick.privacy}</p>
+      <p className="food__privacy">{"mimiNativeAI" in window ? ft.pick.privacyApp : ft.pick.privacy}</p>
     </>
   );
 }

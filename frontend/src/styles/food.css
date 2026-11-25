@@ -16,7 +16,7 @@
 .food__sub, .food__tip, .food__privacy, .food__disclaimer { color: var(--ink-soft); font-size: var(--fs-sm); margin: 0; }
 .food__privacy, .food__disclaimer { font-size: var(--fs-xs); }
 .food__preview { aspect-ratio: 4 / 3; border-radius: 22px; background: var(--paper); border: 2px dashed var(--sky-line); display: grid; place-items: center; color: var(--ink-faint); overflow: hidden; }
-.food__preview img { width: 100%; height: 100%; object-fit: cover; }
+.food__preview img { width: 100%; height: 100%; object-fit: contain; } /* hiện cả ảnh, không cắt mất món ăn ở mép */
 .food__preview--small { aspect-ratio: 16 / 9; border-style: solid; }
 .food__actions { display: flex; flex-direction: column; gap: var(--s2); }
 .food__actions .btn { display: inline-flex; gap: 8px; justify-content: center; align-items: center; }
