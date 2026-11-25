@@ -7,6 +7,8 @@ name: Android
 on:
   push:
     branches: [main]
+    # Gắn tag android-vX.Y (vd. android-v0.3) để phát hành APK công khai cho giám khảo ở trang Releases.
+    tags: ["android-v*"]
     paths: ["android/**", "frontend/**", ".github/workflows/android.yml"]
   pull_request:
     paths: ["android/**", "frontend/**", ".github/workflows/android.yml"]
@@ -67,3 +69,27 @@ jobs:
           name: android-reports
           path: android/app/build/reports
           retention-days: 7
+
+  # Bản phát hành cho giám khảo: chỉ chạy khi đẩy tag android-v*. APK nằm ở trang Releases (tải không cần
+  # đăng nhập GitHub), khác với Artifacts của Actions (cần đăng nhập, hết hạn sau 30 ngày).
+  release:
+    needs: apk
+    if: startsWith(github.ref, 'refs/tags/android-v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: mimi-food-apk
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          mv app-debug.apk "mimi-food-${TAG}.apk"
+          sha256sum "mimi-food-${TAG}.apk" > "mimi-food-${TAG}.apk.sha256"
+          gh release create "$TAG" "mimi-food-${TAG}.apk" "mimi-food-${TAG}.apk.sha256" \
+            --repo "$GITHUB_REPOSITORY" --title "Mimi Food Android ${TAG#android-}" \
+            --notes "APK for #BuildHybridAI judges. Install: see docs/buildhybridai/android-setup.md (section 'For judges')."
+

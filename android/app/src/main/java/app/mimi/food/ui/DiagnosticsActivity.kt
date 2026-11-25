@@ -99,6 +99,7 @@ private fun Diagnostics(onBack: () -> Unit) {
             Network: ${if (Device.isOnline(ctx)) "Online" else "Offline"}
             Prompt version: ${Prompts.FOOD_VERSION}
             Cloud model: ${BuildConfig.CLOUD_MODEL}
+            Cloud backend: ${BuildConfig.AI_BACKEND} (${BuildConfig.AI_LOCATION})
             Firebase config: ${if (BuildConfig.HAS_FIREBASE_CONFIG) "mimi-food-devpost" else "placeholder (on-device only)"}
             Web: ${BuildConfig.WEB_URL.ifBlank { "bundled Mimi web (sample data)" }}
             Device: ${Device.model}

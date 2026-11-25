@@ -20,12 +20,16 @@ android {
         applicationId = "app.mimi.food"
         minSdk = 26 // firebase-ai-ondevice (ML Kit Prompt API) cần API 26+
         targetSdk = 36
-        versionCode = 2
-        versionName = "2.3-hybrid-0.2"
+        versionCode = 3
+        versionName = "2.3-hybrid-0.3"
         buildConfigField("boolean", "HAS_FIREBASE_CONFIG", hasFirebaseConfig.toString())
         // Để trống: mở Mimi web đóng gói trong APK (dữ liệu mẫu). Đặt MIMI_WEB_URL khi build để mở bản deploy live.
         buildConfigField("String", "WEB_URL", "\"" + (System.getenv("MIMI_WEB_URL") ?: "") + "\"")
         buildConfigField("String", "CLOUD_MODEL", "\"" + (System.getenv("MIMI_CLOUD_MODEL") ?: "gemini-3.5-flash-lite") + "\"")
+        // Gemini Cloud qua Vertex AI (mặc định, giống web): tính vào Google Cloud billing nên trừ credit dùng thử.
+        // MIMI_AI_BACKEND=googleai để quay lại Gemini Developer API (ví trả trước AI Studio, từng lỗi 429 ngày 23/11).
+        buildConfigField("String", "AI_BACKEND", "\"" + (System.getenv("MIMI_AI_BACKEND") ?: "vertex") + "\"")
+        buildConfigField("String", "AI_LOCATION", "\"" + (System.getenv("MIMI_AI_LOCATION") ?: "global") + "\"")
     }
 
     signingConfigs {

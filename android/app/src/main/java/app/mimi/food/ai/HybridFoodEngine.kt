@@ -33,7 +33,7 @@ class HybridFoodEngine(
 
     private fun model(mode: AiMode): GenerativeModel = synchronized(models) {
         models.getOrPut(mode) {
-            Firebase.ai(backend = GenerativeBackend.googleAI()).generativeModel(
+            Firebase.ai(backend = cloudBackend()).generativeModel(
                 modelName = BuildConfig.CLOUD_MODEL,
                 generationConfig = generationConfig {
                     temperature = 0.2f
@@ -137,3 +137,11 @@ private fun AiMode.toSdk(): InferenceMode = when (this) {
     AiMode.ONLY_ON_DEVICE -> InferenceMode.ONLY_ON_DEVICE
     AiMode.ONLY_IN_CLOUD -> InferenceMode.ONLY_IN_CLOUD
 }
+
+/**
+ * Nhà cung cấp Gemini Cloud, giống web (VITE_AI_BACKEND): "vertex" (mặc định, Vertex AI Gemini API, tính vào
+ * Google Cloud billing của mimi-food-devpost) hoặc "googleai" (Gemini Developer API). Nano trên máy không đổi.
+ */
+internal fun cloudBackend(): GenerativeBackend =
+    if (BuildConfig.AI_BACKEND == "googleai") GenerativeBackend.googleAI()
+    else GenerativeBackend.vertexAI(location = BuildConfig.AI_LOCATION)

@@ -52,4 +52,13 @@ Lệnh chạy lại: `cd backend && go test ./...` — tất cả gói đạt ng
 - **Quota AI theo người/ngày phía server:** Gemini được gọi thẳng từ app qua Firebase AI Logic (đó là yêu cầu của cuộc thi: hybrid Nano + Cloud), nên không chặn theo ngày ở backend được nếu không đổi kiến trúc. Hiện dựa vào App Check + quota/phút/người + budget alert.
 - **Backup Firestore + thử khôi phục**, CI security scanning, audit log: P1, không ảnh hưởng demo.
 - **Android dùng App Check debug provider**: hợp lệ cho bản thi; bản phát hành thật phải đổi sang Play Integrity.
-- **Android vẫn dùng Gemini Developer API**: cần chuyển sang Vertex như web trước khi phát APK cho giám khảo.
+- ~~Android vẫn dùng Gemini Developer API~~ → **xong 25/11** (bản 0.3): Android gọi Cloud qua Vertex AI như web. Không chạm secret/quyền/dữ liệu; vẫn qua App Check; chi phí tính vào billing mimi-food-devpost (có budget alert).
+
+## App Check cho giám khảo (Android, đang chờ quyết định 25/11)
+
+APK đang dùng App Check **debug provider**: mỗi máy tự sinh một debug token, phải được thêm tay trong Firebase
+console thì Cloud mới chạy. Máy của giám khảo vì vậy chỉ chạy được Gemini Nano (nếu máy hỗ trợ), Cloud bị chặn.
+Play Integrity không giúp được vì APK cài ngoài Play Store không được Play nhận diện.
+Các hướng: (a) giám khảo gửi debug token để mình thêm; (b) gắn sẵn một debug token chung vào APK (luật cuộc thi
+cho phép debug token; rủi ro: ai giải nén APK cũng gọi được Gemini bằng credit của project tới khi xóa token, giảm
+bằng budget alert + xóa token sau 16/12); (c) để Cloud trên APK chỉ cho video demo, giám khảo thử Cloud ở bản web.
