@@ -20,7 +20,7 @@ import { CardDetail } from "./CardDetail";
 import { PhoneAnalytics } from "./PhoneAnalytics";
 import { mimiStudioTheme } from "./theme";
 import { mimiWidgets } from "./widgets";
-import { at } from "./text";
+import { at, backToSpending } from "./text";
 import "./analytics.css";
 
 /** Tên dễ đọc cho các bước tool của Hỏi Mimi trong khung chat; tool có số liệu thì kèm biểu đồ. */
@@ -115,7 +115,7 @@ function Shell({ children, bar }: { children: React.ReactNode; bar?: React.React
   return (
     <>
       <header className="ana__top">
-        <Link to="/spending" className="icon-btn" aria-label={at.back}><ChevronLeft size={26} aria-hidden /></Link>
+        <Link to={backToSpending()} className="icon-btn" aria-label={at.back}><ChevronLeft size={26} aria-hidden /></Link>
         <h1>{at.title}</h1>
         <span className="ana__spacer" />
         {bar}

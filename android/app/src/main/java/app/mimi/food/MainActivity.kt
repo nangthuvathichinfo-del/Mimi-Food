@@ -6,7 +6,6 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
-import android.provider.MediaStore
 import android.webkit.PermissionRequest
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
@@ -16,6 +15,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
@@ -23,6 +23,7 @@ import androidx.webkit.WebViewAssetLoader
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import app.mimi.food.ai.AiSettings
+import app.mimi.food.data.EventLog
 import app.mimi.food.web.NativeBridge
 import app.mimi.food.web.Origins
 import java.io.File
@@ -39,17 +40,52 @@ class MainActivity : ComponentActivity() {
     private var cameraUri: Uri? = null
     private var pendingPermission: PermissionRequest? = null
 
-    private val pickFile = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
-        val uris = WebChromeClient.FileChooserParams.parseResult(res.resultCode, res.data)
-            ?: cameraUri?.takeIf { res.resultCode == RESULT_OK }?.let { arrayOf(it) }
-        fileCallback?.onReceiveValue(uris)
+    private val log by lazy { EventLog(this) }
+
+    /** Trả kết quả cho <input type=file> của trang; luôn gọi đúng một lần (null = hủy) để input không bị kẹt. */
+    private fun deliver(kind: String, uri: Uri?, note: String = if (uri != null) "ok" else "cancel") {
+        log.picker(kind, note)
+        fileCallback?.onReceiveValue(uri?.let { arrayOf(it) })
         fileCallback = null
         cameraUri = null
+    }
+
+    // Thư viện ảnh: Android Photo Picker (không cần quyền đọc bộ nhớ, chạy trên mọi máy API 26+ qua Play services).
+    private val pickPhoto = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> deliver("gallery", uri) }
+
+    // Chụp ảnh: app camera của máy ghi vào file trong cache của Mimi (FileProvider).
+    private val takePhoto = registerForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
+        deliver("camera", cameraUri.takeIf { ok })
+    }
+
+    // Manifest khai báo CAMERA (cho getUserMedia của Scan Receipt), nên Android bắt phải có quyền này trước khi mở
+    // app camera bằng ACTION_IMAGE_CAPTURE; thiếu quyền thì lệnh mở camera ném SecurityException (lỗi "bấm không được").
+    private val cameraForCapture = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) launchCamera() else deliver("camera", null, "permission_denied")
     }
 
     private val cameraPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         pendingPermission?.let { if (granted) it.grant(it.resources) else it.deny() }
         pendingPermission = null
+    }
+
+    private fun launchCamera() {
+        try {
+            val dir = File(cacheDir, "captures").apply { mkdirs() }
+            val uri = FileProvider.getUriForFile(this, "$packageName.files", File(dir, "meal-${System.currentTimeMillis()}.jpg"))
+            cameraUri = uri
+            takePhoto.launch(uri)
+        } catch (e: Exception) {
+            deliver("camera", null, "error: ${e.javaClass.simpleName}")
+        }
+    }
+
+    private fun launchGallery() {
+        try {
+            pickPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+        } catch (e: Exception) {
+            deliver("gallery", null, "error: ${e.javaClass.simpleName}")
+        }
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -103,13 +139,13 @@ class MainActivity : ComponentActivity() {
             override fun onShowFileChooser(view: WebView, callback: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean {
                 fileCallback?.onReceiveValue(null)
                 fileCallback = callback
-                val chooser = params.createIntent()
-                val intent = if (params.isCaptureEnabled) cameraIntent() ?: chooser else chooser
-                return try {
-                    pickFile.launch(intent); true
-                } catch (e: Exception) {
-                    fileCallback = null; false
+                if (params.isCaptureEnabled) {
+                    if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) launchCamera()
+                    else cameraForCapture.launch(Manifest.permission.CAMERA)
+                } else {
+                    launchGallery()
                 }
+                return true
             }
 
             // Scan Receipt cũ dùng getUserMedia: xin quyền CAMERA của Android rồi cấp cho trang.
@@ -132,15 +168,6 @@ class MainActivity : ComponentActivity() {
 
         if (savedInstanceState != null) web.restoreState(savedInstanceState)
         else web.loadUrl(BuildConfig.WEB_URL.ifBlank { LOCAL_URL })
-    }
-
-    private fun cameraIntent(): Intent? {
-        val dir = File(cacheDir, "captures").apply { mkdirs() }
-        val uri = FileProvider.getUriForFile(this, "$packageName.files", File(dir, "meal-${System.currentTimeMillis()}.jpg"))
-        cameraUri = uri
-        return Intent(MediaStore.ACTION_IMAGE_CAPTURE).putExtra(MediaStore.EXTRA_OUTPUT, uri)
-            .addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
-            .takeIf { it.resolveActivity(packageManager) != null }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {

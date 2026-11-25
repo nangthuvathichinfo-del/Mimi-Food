@@ -11,7 +11,7 @@ import { useUpcoming7 } from "../lib/upcoming7";
 import { ReceiptRow } from "./PurchaseHistory";
 import type { ReceiptSummary, SpendingReport } from "../api/types";
 import { MainFrame, TopBar } from "../components/AppShell";
-import { addMonths, currentMonth, formatDayMonth, formatVnd, formatVndSum } from "../lib/text";
+import { addMonths, currentMonth, formatDayMonth, formatVnd, formatVndSum, monthFromParam } from "../lib/text";
 import { LoadState } from "../components/LoadState";
 import { s22 } from "../i18n/s22";
 import { BudgetBar, BudgetInvite, BudgetSheet, CategoryDonut, Noticed, SafeToSpend, Sparkline, billsLeft, monthClock, safeToSpend, useBudget } from "../components/SpendingPlus";
@@ -40,7 +40,16 @@ export function Spending() {
 }
 
 function Spent() {
-  const [month, setMonth] = useState(currentMonth());
+  // Tháng đang xem nằm trên địa chỉ (?month=) để mở Phân tích chi tiêu hay quay lại vẫn đúng tháng.
+  const [params, setParams] = useSearchParams();
+  const month = monthFromParam(params.get("month"));
+  const setMonth = (m: string) =>
+    setParams((prev) => {
+      const next = new URLSearchParams(prev);
+      if (m === currentMonth()) next.delete("month");
+      else next.set("month", m);
+      return next;
+    }, { replace: true });
   const q = useSpending(month);
   const r = q.data;
   const isCurrent = month >= currentMonth();
@@ -158,7 +167,7 @@ function Report({ r, month }: { r: SpendingReport; month: string }) {
       {editBudget && <BudgetSheet current={budget} onClose={() => setEditBudget(false)} />}
 
       {/* Phân tích chi tiêu (AG Studio): bảng phân tích, radar sắp hết, Hỏi Mimi. */}
-      <Link to="/spending/analytics" className="box15 rowlink15 ana-entry">
+      <Link to={month === currentMonth() ? "/spending/analytics" : `/spending/analytics?month=${month}`} className="box15 rowlink15 ana-entry">
         <ChartPie size={20} aria-hidden />
         <span>{ana.open}<small>{ana.openSub}</small></span>
         <ChevronRight size={20} aria-hidden />

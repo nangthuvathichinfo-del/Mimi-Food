@@ -16,7 +16,7 @@
 .food__sub, .food__tip, .food__privacy, .food__disclaimer { color: var(--ink-soft); font-size: var(--fs-sm); margin: 0; }
 .food__privacy, .food__disclaimer { font-size: var(--fs-xs); }
 .food__preview { aspect-ratio: 4 / 3; border-radius: 22px; background: var(--paper); border: 2px dashed var(--sky-line); display: grid; place-items: center; color: var(--ink-faint); overflow: hidden; }
-.food__preview img { width: 100%; height: 100%; object-fit: cover; }
+.food__preview img { width: 100%; height: 100%; object-fit: contain; } /* hiện cả ảnh, không cắt mất món ăn ở mép */
 .food__preview--small { aspect-ratio: 16 / 9; border-style: solid; }
 .food__actions { display: flex; flex-direction: column; gap: var(--s2); }
 .food__actions .btn { display: inline-flex; gap: 8px; justify-content: center; align-items: center; }
@@ -101,6 +101,17 @@
 .food__idea-n { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 0; font-size: var(--fs-sm); }
 .food__idea-n small { flex-basis: 100%; color: var(--ink-soft); }
 .food__sec { margin: var(--s3) 0 0; font-size: var(--fs-md); color: var(--ink); }
+/* Hình món ăn bên trái, tên + thời gian bên phải */
+.food__pick-head { display: flex; gap: var(--s3); align-items: center; }
+.food__pick-head .dish-art { width: 88px; height: 74px; flex: none; }
+.food__pick-head > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.food__pick-head b { font-size: var(--fs-md); color: var(--ink); }
+.food__pick-head small, .food__pick-head span { color: var(--ink-soft); font-size: var(--fs-sm); }
+/* Icon chung theo nhóm nguyên liệu */
+.ing-icon { flex: none; display: block; }
+.food__ing-name { display: inline-flex; align-items: center; gap: 8px; }
+.food__ing-chips { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.food__ing-chips li { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px 3px 4px; border-radius: var(--r-pill); background: var(--sky); font-size: var(--fs-sm); color: var(--ink-soft); }
 .food__pick details summary { cursor: pointer; color: var(--primary, #2f5bea); font-size: var(--fs-sm); }
 .food__pick-ing { list-style: none; padding: 0; margin: var(--s2) 0; display: flex; flex-direction: column; gap: 4px; font-size: var(--fs-sm); }
 .food__pick-ing li { display: flex; justify-content: space-between; gap: var(--s2); }
@@ -124,3 +135,10 @@
 .food__device > svg { flex: none; margin-top: 2px; }
 .food__device .link15 { flex: none; }
 .food__cloud-check { display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; font-size: var(--fs-sm); }
+/* App Android: mời tải Gemini Nano ngay trong Scan Food */
+.food__nano { display: flex; flex-direction: column; gap: var(--s2); padding: var(--s3); border-radius: var(--r-ctl); background: var(--paper); border: 1px solid var(--sky-line); font-size: var(--fs-sm); color: var(--ink-soft); }
+.food__nano p { margin: 0; display: flex; gap: 6px; align-items: flex-start; }
+.food__nano-title { color: var(--ink); font-weight: 600; }
+.food__nano-actions { display: flex; gap: var(--s2); flex-wrap: wrap; }
+.food__nanobar { height: 6px; border-radius: 3px; background: var(--sky-line); overflow: hidden; }
+.food__nanobar span { display: block; height: 100%; background: var(--blue, #2F6BFF); transition: width .3s; }

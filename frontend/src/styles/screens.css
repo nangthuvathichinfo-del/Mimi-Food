@@ -23,7 +23,7 @@
 @keyframes mmWig { 0%, 100% { transform: rotate(0); } 30% { transform: rotate(14deg); } 60% { transform: rotate(-10deg); } }
 @keyframes mmBlink { 0%, 92%, 100% { transform: scaleY(1); } 96% { transform: scaleY(.1); } }
 
-/* Đầu Trang chủ: logo + "Mimi AI" + ngôi sao */
+/* Đầu Trang chủ: logo + "Mimi Food" + ngôi sao */
 .brand { display: inline-flex; align-items: center; gap: 6px; flex: 1; }
 .brand__name { font-size: 1.75rem; font-weight: 700; letter-spacing: -0.02em; color: var(--ink); }
 .brand__star { align-self: flex-start; margin-top: 10px; }
@@ -327,3 +327,5 @@
 /* Hàng công tắc trong form: giữ bố cục ngang (label của .plan-form mặc định xếp dọc). */
 .plan-form label.switch-row { display: flex; grid-template-columns: none; margin-bottom: 0; }
 .plan-form .switch-row input { width: 44px; height: 26px; min-height: 0; padding: 0; flex: none; }
+/* Mã bản build ở cuối Trang chủ */
+.h15__build { margin: 4px 0 0; text-align: center; font-size: 11px; color: var(--ink-faint, #8a93a6); font-variant-numeric: tabular-nums; }

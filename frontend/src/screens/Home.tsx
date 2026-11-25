@@ -36,7 +36,7 @@ export function Home({ entering = false }: { entering?: boolean }) {
         <header className="h15__top">
           <span />
           <h1 className="h15__brand">
-            <span>Mimi AI</span>
+            <span>Mimi Food</span>
             <svg width="16" height="16" viewBox="0 0 24 24" fill="#FF8A3D" aria-hidden="true">
               <path d="M12 2l2.2 6.3L21 10l-6.8 1.7L12 18l-2.2-6.3L3 10l6.8-1.7z" />
             </svg>
@@ -91,6 +91,9 @@ export function Home({ entering = false }: { entering?: boolean }) {
             </svg>
           </span>
         </Link>
+
+        {/* Mã bản đang chạy (web + app Android nếu có), chữ nhỏ, để biết đã lên bản mới chưa. */}
+        <p className="h15__build">{buildLabel()}</p>
         {API_MODE === "mock" && <p className="h15__proto"><span className="proto">{t.common.prototype}</span></p>}
       </div>
     </MainFrame>
@@ -144,3 +147,16 @@ function GearArt() {
     </svg>
   );
 }
+
+function buildLabel(): string {
+  const web = import.meta.env.VITE_BUILD_ID || "dev";
+  let app = "";
+  try {
+    const info = (window as unknown as { mimiNativeAI?: { info?: () => { app?: string } } }).mimiNativeAI?.info?.();
+    if (info?.app) app = ` · Android ${info.app}`;
+  } catch {
+    /* không phải app Android */
+  }
+  return `Mimi Food 2.3 · web ${web}${app}`;
+}
+

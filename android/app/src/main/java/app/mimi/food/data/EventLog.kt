@@ -90,6 +90,14 @@ class EventLog(private val ctx: Context) {
         put("origin", origin ?: "unknown")
     })
 
+    /** Chọn/chụp ảnh cho trang web: chỉ ghi kết quả (ok/cancel/error), không ghi đường dẫn ảnh. */
+    fun picker(kind: String, result: String) = write(buildJsonObject {
+        put("type", "file_picker")
+        put("timestamp", Instant.now().toString())
+        put("kind", kind.take(20))
+        put("result", result.take(200))
+    })
+
     fun readAll(): String {
         prune()
         return runCatching { file.readText() }.getOrDefault("")

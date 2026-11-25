@@ -43,4 +43,28 @@ object OnDeviceModel {
             onProgress("Download error: ${e.message}")
         }
     }
+
+    /**
+     * Tải Gemini Nano cho màn Scan Food: báo phần trăm (0–100, -1 khi chưa biết) và trả trạng thái cuối
+     * ("AVAILABLE" khi xong, "FAILED: …" khi lỗi).
+     */
+    suspend fun downloadWithPercent(onProgress: (Int) -> Unit): String {
+        return try {
+            var total = 0L
+            var result = "FAILED: no completion"
+            FirebaseAIOnDevice.download().collect { s ->
+                when (s) {
+                    is DownloadStatus.DownloadStarted -> { total = s.bytesToDownload; onProgress(0) }
+                    is DownloadStatus.DownloadInProgress ->
+                        onProgress(if (total > 0) ((s.totalBytesDownloaded * 100) / total).toInt().coerceIn(0, 99) else -1)
+                    is DownloadStatus.DownloadCompleted -> { onProgress(100); result = "AVAILABLE" }
+                    is DownloadStatus.DownloadFailed -> result = "FAILED: download failed"
+                    else -> Unit
+                }
+            }
+            result
+        } catch (e: Exception) {
+            "FAILED: ${e.message ?: e.javaClass.simpleName}".take(200)
+        }
+    }
 }
