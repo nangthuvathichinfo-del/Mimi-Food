@@ -7,6 +7,7 @@
  * Gram là ước tính của CODE từ portionSize (người dùng sửa ở S04); dinh dưỡng do USDA + code tính.
  */
 import type { MealAnalysis } from "./engine";
+import { canonicalDishName, uniqueDishNames } from "../dishName";
 
 export type PortionSize = "small" | "medium" | "large";
 
@@ -79,12 +80,12 @@ export function parseFoodResult(j: unknown): FoodResult {
   const o = (j ?? {}) as Record<string, unknown>;
   const name = clean(o.dishName, 80) || UNKNOWN;
   const isUnknown = name.toUpperCase() === UNKNOWN;
-  const dishName = isUnknown ? UNKNOWN : name;
-  const seen = new Set<string>();
-  const alternatives = strings(o.alternatives)
-    .map((a) => clean(a, 80))
-    .filter((a) => a && a.toLowerCase() !== dishName.toLowerCase() && a.toUpperCase() !== UNKNOWN && !seen.has(a.toLowerCase()) && seen.add(a.toLowerCase()))
-    .slice(0, 3);
+  const dishName = isUnknown ? UNKNOWN : canonicalDishName(name) || UNKNOWN;
+  // Tên món chuẩn hoá (dishName.ts); món thay thế bỏ trùng theo khoá chuẩn, không trùng tên chính.
+  const alternatives = uniqueDishNames(
+    strings(o.alternatives).map((a) => clean(a, 80)).filter((a) => a.toUpperCase() !== UNKNOWN),
+    [dishName],
+  ).slice(0, 3);
   const visibleIngredients = [...new Set(strings(o.visibleIngredients).map((i) => clean(i, 40).toLowerCase()).filter(Boolean))].slice(0, 8);
   const portionSize: PortionSize = o.portionSize === "small" || o.portionSize === "large" ? o.portionSize : "medium";
   return {

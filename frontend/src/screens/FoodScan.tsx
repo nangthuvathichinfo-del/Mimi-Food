@@ -16,6 +16,7 @@ import type { AnalyzeOpts } from "../food/ai/engine";
 import { checkDevice, currentDevice, recordOnDevice, typicalSeconds, type FoodDevice } from "../food/device";
 import { calculateNutrition, searchFoods, type CalcOut } from "../food/nutritionApi";
 import { saveMeal, thumbnail } from "../food/history";
+import { canonicalDishName, dishKey } from "../food/dishName";
 import { putFeedback } from "../food/foodApi";
 import { FOOD_PROMPT_VERSION } from "../food/ai/foodResult";
 import { NUTRIENT_KEYS, type InferenceStep, type NutrientKey, type Nutrients } from "../food/types";
@@ -156,13 +157,13 @@ export function FoodScan() {
     if (!pred || pred.sent) return;
     const finalIngredients = rows.filter((r) => r.include).map((r) => r.displayName.trim());
     const norm = (xs: string[]) => xs.map((x) => x.toLowerCase()).sort().join("|");
-    const same = dish.trim().toLowerCase() === pred.name.toLowerCase() && norm(finalIngredients) === norm(pred.ingredients);
+    const same = dishKey(dish) === dishKey(pred.name) && norm(finalIngredients) === norm(pred.ingredients);
     const img = [...steps].reverse().find((s) => s.task === "image-analysis" && s.status === "ok");
     setPred({ ...pred, sent: true });
     void putFeedback(pred.scanId, {
       verdict: same ? "correct" : "edited",
       prediction: { name: pred.name, ingredients: pred.ingredients },
-      correction: { name: dish.trim() || pred.name, ingredients: finalIngredients },
+      correction: { name: canonicalDishName(dish) || pred.name, ingredients: finalIngredients },
       alternatives: alts.list,
       inference_source: img?.execution === "local" || img?.execution === "cloud" ? img.execution : "unknown",
       model: img?.model ?? "",
@@ -176,7 +177,7 @@ export function FoodScan() {
     const r = phase.calc;
     await saveMeal(session.uid, {
       id: crypto.randomUUID(),
-      dishName: dish.trim() || "Meal",
+      dishName: canonicalDishName(dish) || "Meal",
       thumb: photo ? await thumbnail(photo.blob) : undefined,
       confirmedIngredients: rows.filter((x) => x.include).map((x) => ({ name: x.displayName, grams: x.estimatedGrams, fdcId: x.fdc?.fdc_id, usdaDescription: x.fdc?.description })),
       nutritionResult: r.result,
@@ -409,7 +410,7 @@ function Review({ detected, dish, setDish, alts, rows, setRows, steps, busy, not
       {dishMode === "edit" && (
         <label className="food__field">
           <span>{ft.review.dish}</span>
-          <input value={dish} onChange={(e) => setDish(e.target.value)} maxLength={120} autoFocus={!alts.confirm} />
+          <input value={dish} onChange={(e) => setDish(e.target.value)} onBlur={() => setDish(canonicalDishName(dish))} maxLength={120} autoFocus={!alts.confirm} />
         </label>
       )}
       {dishMode === "edit" && alts.list.length > 0 && (
