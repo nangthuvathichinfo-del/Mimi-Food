@@ -31,6 +31,8 @@
 /* Nút đăng nhập Google: logo G nhiều màu bên trái chữ */
 .btn--google { gap: var(--s3); }
 .btn--google svg { flex: none; }
+.welcome__judge { margin-top: var(--s2); justify-self: center; background: none; border: 0; padding: var(--s2); color: var(--ink-faint); font-size: var(--fs-xs); text-decoration: underline; cursor: pointer; }
+.welcome__judge-title { font-size: var(--fs-md, 1.125rem); margin: 0; }
 
 /* ================= Trang chủ ================= */
 .home { padding: 0 var(--s5) var(--s8); display: grid; gap: var(--s5); }

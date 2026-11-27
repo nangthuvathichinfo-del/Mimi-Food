@@ -18,6 +18,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 	_ "time/tzdata" // image distroless/static không có tzdata hệ thống
@@ -180,7 +181,9 @@ func serveAPI(ctx context.Context, cfg config.Config, log *slog.Logger, store *f
 		Nutrition:    nutritionSource(cfg, store),
 		Food:         store, // Mimi Food: feedback xác nhận/sửa (Stage 9), profile gợi ý bữa ăn (Stage 10)
 	}, httpapi.WithTimeouts(cfg.ReadTimeout, cfg.DefaultTimeout), httpapi.WithIdempotency(fsstore.NewIdempotency(store)),
-		httpapi.WithSharedLimiter(fsstore.NewRateLimiter(store)))
+		httpapi.WithSharedLimiter(fsstore.NewRateLimiter(store)),
+		// Tài khoản dùng thử chung cho giám khảo: uid (không phải bí mật), cách nhau dấu phẩy.
+		httpapi.WithProtectedAccounts(strings.Split(os.Getenv("PROTECTED_UIDS"), ",")...))
 	if err != nil {
 		return err
 	}
