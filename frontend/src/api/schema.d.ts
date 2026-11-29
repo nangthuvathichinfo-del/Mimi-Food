@@ -528,7 +528,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Quét bill hybrid: dựng bản nháp từ chữ Gemini Nano đã đọc trên máy (không có ảnh)
+         * Quét bill hybrid: dựng bản nháp từ chữ Firebase AI Logic đã đọc (Nano trên máy hoặc Cloud), không có ảnh
          * @description Gemini Nano đọc ảnh bill trên máy người dùng; app gửi các dòng chữ. Server kiểm tra như dữ liệu
          *     người dùng nhập (tối đa 3 trang, 80 dòng/trang, 150 dòng, tên tối đa 120 ký tự, số tiền là số),
          *     nhờ Gemini Cloud xếp nhóm bằng một lượt chỉ có chữ (không gửi số tiền), rồi chạy đúng các bước của
@@ -551,6 +551,11 @@ export interface paths {
                          * @enum {string}
                          */
                         lang?: "vi" | "en";
+                        /**
+                         * @description Nơi đọc ảnh theo inferenceSource của Firebase AI Logic; chỉ để hiện nhãn
+                         * @enum {string}
+                         */
+                        read_by?: "on_device" | "cloud";
                         pages: {
                             store?: string;
                             purchased_on?: string;
@@ -3904,7 +3909,7 @@ export interface components {
             discount_total?: string;
             lines?: components["schemas"]["DraftLine"][];
             /**
-             * @description on_device: Gemini Nano đọc ảnh trên máy, Cloud chỉ xếp nhóm
+             * @description on_device: Gemini Nano đọc ảnh trên máy (Cloud chỉ xếp nhóm); cloud: Gemini Cloud đọc ảnh
              * @enum {string}
              */
             read_by?: "on_device" | "cloud";

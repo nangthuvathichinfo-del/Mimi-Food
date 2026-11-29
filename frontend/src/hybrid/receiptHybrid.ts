@@ -1,15 +1,16 @@
 /**
- * #BuildHybridAI — quét hóa đơn hybrid (chị chốt 29/11).
+ * #BuildHybridAI — quét hóa đơn hybrid (chị chốt 29/11, phương án B).
  *
- * - Có Gemini Nano (Google Chrome desktop): Nano đọc từng ảnh bill ngay trên máy ra các dòng chữ
- *   (tên in trên bill, số lượng, đơn vị, tiền). App gửi CHỮ lên POST /receipts/read-text; server nhờ Cloud
- *   xếp nhóm bằng chữ rồi chạy đúng các bước cũ (ghép trang, kiểm tra, quy đổi tiền). Màn sửa và lưu không đổi.
- * - Nano lỗi / đọc thiếu ở bất kỳ ảnh nào, server từ chối, bill quá 3 ảnh, hoặc máy không có Nano:
- *   gửi ảnh lên POST /receipts/read như trước (Gemini Cloud đọc ảnh trên server).
- * - Danh sách ~860 nhóm quá dài cho Nano nên Nano không xếp nhóm.
+ * - Bước đọc ảnh dùng Firebase AI Logic hybrid inference như quét món: Chrome có Nano thì Nano đọc trên máy,
+ *   Nano không chạy được thì SDK tự chuyển Gemini Cloud; Nano đọc ra kết quả không dùng được thì hỏi Cloud
+ *   qua SDK. Trình duyệt khác: Cloud qua SDK. Kết quả là các dòng chữ (tên in trên bill, số lượng, đơn vị, tiền).
+ * - App gửi CHỮ lên POST /receipts/read-text; server nhờ Cloud xếp nhóm bằng chữ (~860 nhóm quá dài cho Nano)
+ *   rồi chạy đúng các bước cũ (ghép trang, kiểm tra, quy đổi tiền). Màn sửa và lưu không đổi.
+ * - Dự phòng cuối: SDK lỗi (App Check, mạng, JSON hỏng), server từ chối, bill quá 3 ảnh, app Android:
+ *   gửi ảnh lên POST /receipts/read như trước.
  *
- * Bật bằng VITE_RECEIPT_NANO=1 lúc build (deploy: RECEIPT_NANO=1). Tắt thì app đi luồng Cloud cũ như hiện nay.
- * Nơi chạy "On-device" lấy từ response.inferenceSource của SDK, không tự đoán.
+ * Bật bằng VITE_RECEIPT_NANO=1 lúc build (deploy: RECEIPT_NANO=1). Tắt thì app đi luồng cũ như hiện nay.
+ * Nhãn "Đọc trên máy" / "Đọc bằng Cloud" lấy từ response.inferenceSource của SDK, không tự đoán.
  */
 import { ApiError, OfflineError, apiSend, apiUploadReceipt } from "../api/client";
 import type { ReceiptDraft } from "../api/types";
@@ -24,14 +25,14 @@ const READ_TEXT_TIMEOUT_MS = 55_000;
 export async function readReceiptHybrid(receiptId: string, images: Blob[], lang: string): Promise<ReceiptDraft> {
   if (RECEIPT_NANO_ENABLED) {
     try {
-      const { nanoWorthTrying, readOnDevice } = await import("./receiptNano");
-      if (!nanoWorthTrying(images.length)) throw new Error("Nano not used for this device or bill");
-      const pages = await readOnDevice(images);
-      return await apiSend<ReceiptDraft>("POST", "/receipts/read-text", { receipt_id: receiptId, lang, pages }, undefined, READ_TEXT_TIMEOUT_MS);
+      const { sdkWorthTrying, readWithSdk } = await import("./receiptNano");
+      if (!sdkWorthTrying(images.length)) throw new Error("SDK not used for this device or bill");
+      const { pages, readBy } = await readWithSdk(images);
+      return await apiSend<ReceiptDraft>("POST", "/receipts/read-text", { receipt_id: receiptId, lang, read_by: readBy, pages }, undefined, READ_TEXT_TIMEOUT_MS);
     } catch (e) {
       if (e instanceof ApiError && (e.status === 401 || e.status === 403 || e.code === "quota_exceeded")) throw e;
       if (e instanceof OfflineError) throw e;
-      console.info("[receipt] on-device read not used, sending photos to Cloud:", e instanceof Error ? e.message : e);
+      console.info("[receipt] Firebase AI Logic read not used, sending photos to the server:", e instanceof Error ? e.message : e);
     }
   }
   return apiUploadReceipt<ReceiptDraft>(receiptId, images, lang);

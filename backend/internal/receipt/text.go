@@ -91,7 +91,12 @@ const (
 )
 
 // ReadText dựng bản nháp từ các trang Nano đã đọc trên máy. Cùng hạn mức ngày với Read.
-func (s *Service) ReadText(ctx context.Context, p authz.Principal, receiptID, lang string, pages []TextPage) (Draft, error) {
+func (s *Service) ReadText(ctx context.Context, p authz.Principal, receiptID, lang, readBy string, pages []TextPage) (Draft, error) {
+	// readBy: nơi đọc ảnh theo inferenceSource của Firebase AI Logic ở máy người dùng. Chỉ để hiện nhãn;
+	// giá trị lạ thì coi là cloud (không bao giờ hiện "trên máy" khi không chắc).
+	if readBy != ReadByOnDevice {
+		readBy = ReadByCloud
+	}
 	if err := authz.Can(p, authz.ActionWriteReceipts); err != nil {
 		return Draft{}, err
 	}
@@ -104,7 +109,7 @@ func (s *Service) ReadText(ctx context.Context, p authz.Principal, receiptID, la
 		nLines += len(pg.Lines)
 	}
 	logRead := func(stage string, err error, extra ...any) {
-		attrs := []any{"receipt_id", receiptID, "stage", stage, "read_by", ReadByOnDevice, "page_count", len(pages),
+		attrs := []any{"receipt_id", receiptID, "stage", stage, "read_by", readBy, "page_count", len(pages),
 			"line_count", nLines, "duration_ms", s.now().Sub(started).Milliseconds()}
 		if err != nil {
 			attrs = append(attrs, "error_code", string(apperr.From(err).Code), "cause", err.Error())
@@ -150,7 +155,7 @@ func (s *Service) ReadText(ctx context.Context, p authz.Principal, receiptID, la
 	}
 	s.autoGroups(ctx, full)
 	d := s.merge(receiptID, full)
-	d.ReadBy = ReadByOnDevice
+	d.ReadBy = readBy
 	if len(d.Lines) == 0 {
 		release()
 		err := apperr.New(apperr.CodeNoItems, "No items found. Take a clearer photo.")
