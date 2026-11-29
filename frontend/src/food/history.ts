@@ -4,6 +4,7 @@
  * Lưu ảnh thu nhỏ (không phải ảnh gốc) để nhận ra món.
  */
 import { createStore, del, get, set } from "idb-keyval";
+import { canonicalDishName } from "./dishName";
 import type { InferenceStep, NutritionResult, NutritionSource } from "./types";
 
 export type FoodHistoryRecord = {
@@ -22,7 +23,10 @@ const store = () => createStore("mimi-food", "history");
 const key = (uid: string) => `meals:${uid}`;
 
 export async function listMeals(uid: string): Promise<FoodHistoryRecord[]> {
-  return ((await get<FoodHistoryRecord[]>(key(uid), store())) ?? []).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  // Bản ghi cũ (trước 27/11) có thể chưa chuẩn tên: chuẩn hoá khi đọc, không ghi lại.
+  return ((await get<FoodHistoryRecord[]>(key(uid), store())) ?? [])
+    .map((r) => ({ ...r, dishName: canonicalDishName(r.dishName) || r.dishName }))
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
 
 export async function saveMeal(uid: string, r: FoodHistoryRecord): Promise<void> {

@@ -3,6 +3,8 @@
  * + vài bữa gần đây → Firebase AI Logic (Nano khi có, không thì Cloud) → tối đa 3 gợi ý.
  * AI chỉ gợi ý món và nguyên liệu chính; dinh dưỡng (nếu người dùng muốn xem) vẫn do USDA + code tính.
  */
+import { canonicalDishName, dishKey } from "../dishName";
+
 export type MealSuggestion = { name: string; why: string; ingredients: string[] };
 
 export const SUGGEST_PROMPT_VERSION = "suggest-v1";
@@ -66,10 +68,10 @@ export function parseSuggestions(j: unknown, avoid: string[]): MealSuggestion[] 
   const out: MealSuggestion[] = [];
   for (const x of list) {
     const o = (x ?? {}) as Record<string, unknown>;
-    const name = str(o.name, 80);
+    const name = canonicalDishName(str(o.name, 80));
     const ingredients = (Array.isArray(o.ingredients) ? o.ingredients : []).map((i) => str(i, 40).toLowerCase()).filter(Boolean).slice(0, 6);
-    if (!name || seen.has(name.toLowerCase()) || hit(name) || ingredients.some(hit)) continue;
-    seen.add(name.toLowerCase());
+    if (!name || seen.has(dishKey(name)) || hit(name) || ingredients.some(hit)) continue;
+    seen.add(dishKey(name));
     out.push({ name, why: str(o.why, 200), ingredients });
     if (out.length === 3) break;
   }

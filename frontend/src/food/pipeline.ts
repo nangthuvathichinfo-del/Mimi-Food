@@ -6,6 +6,7 @@ import { foodAI, type AnalyzeOpts } from "./ai/engine";
 import { StepError } from "./ai/webHybridEngine";
 import { friendlyAIError } from "./ai/errors";
 import { searchFoods } from "./nutritionApi";
+import { canonicalDishName, uniqueDishNames } from "./dishName";
 import type { DraftIngredient, FdcCandidate, FoodAnalysisDraft, InferenceStep } from "./types";
 
 export type Stage = "preparing" | "analyzing" | "normalizing" | "matching" | "done";
@@ -82,10 +83,12 @@ export async function analyzeMeal(image: Blob, onStage: (s: Stage) => void, opts
   );
 
   onStage("done");
+  // Mọi engine (web, Android, mock) đi qua đây: tên món theo một quy tắc (dishName.ts).
+  const dishName = canonicalDishName(analysis.dishName);
   return {
-    draft: { scanId: crypto.randomUUID(), suggestedDishName: analysis.dishName, ingredients: rows.map(({ candidates: _c, fdc: _f, matchError: _m, include: _i, ...d }) => d), inferenceSteps: steps },
+    draft: { scanId: crypto.randomUUID(), suggestedDishName: dishName, ingredients: rows.map(({ candidates: _c, fdc: _f, matchError: _m, include: _i, ...d }) => d), inferenceSteps: steps },
     rows,
-    alternatives: analysis.alternatives ?? [],
+    alternatives: uniqueDishNames(analysis.alternatives ?? [], [dishName]).slice(0, 3),
     needsConfirmation: analysis.needsConfirmation ?? false,
   };
 }

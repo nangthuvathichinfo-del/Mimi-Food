@@ -5,6 +5,23 @@ Mới nhất ở trên cùng.
 
 ---
 
+## 2026-11-29 · Gợi ý tên món khi gõ ở màn Review (Mimi Food)
+
+- Ô "Meal name" ở màn Review gợi ý 1.112 tên món (từ bảng FNDDS 2021–2023 đã duyệt `fndds-displayName-da-sua.xlsx`, chỉ dòng là món ăn, kèm 5 món chọn sẵn). Chỉ gợi ý; người dùng tự chọn hoặc gõ tên khác. Không gọi AI, không gọi USDA; danh sách tải lười (file riêng ~28 KB) khi mở ô sửa.
+- Tên thương hiệu không vào danh sách (Big Mac, McDouble → Double Cheeseburger; Whopper, Quarter Pounder → Hamburger/Cheeseburger). Dinh dưỡng vẫn tính theo nguyên liệu.
+- So khớp tên AI với bảng FNDDS để sau 1/12.
+
+## 2026-11-27 · Chuẩn hoá tên món ăn (Mimi Food)
+
+Nhánh `claude/project-thread-i3111w`. Một quy tắc tên món cho mọi nguồn: quét ảnh (Nano/Cloud, web và Android), gợi ý "What should I eat today?", người dùng tự gõ, Food History.
+
+- `frontend/src/food/dishName.ts`: `canonicalDishName` (Title Case, từ nối nhỏ viết thường, hai thành phần chính nối bằng "&", bỏ "a plate of…", tên tiếng Việt có dấu chỉ viết hoa chữ đầu, biến thể quen quy về đúng 5 tên chọn sẵn), `dishKey` (khoá so sánh bỏ dấu, "&" = "and"), `uniqueDishNames`.
+- Áp dụng ở `parseFoodResult`, `analyzeMeal` (mọi engine), `parseSuggestions`, ô Meal name ở S04 (khi rời ô), lúc lưu bữa và gửi feedback, lúc đọc Food History (bản ghi cũ hiện tên chuẩn, không ghi lại).
+- Không đổi prompt, schema FoodResult v1, `FOOD_PROMPT_VERSION` hay code Android.
+- Kiểm tra: `e2e/dishname.spec.ts` (6 test), `e2e/food.spec.ts` qua, `tsc -b` qua.
+
+---
+
 ## 2026-11-04 · Trả bằng thẻ qua Braintree, cạnh nút PayPal
 
 Nhánh `feat/braintree` (dựa trên `feat/nen-mua-online`). Màn Mua online có thêm nút "Trả bằng thẻ" ngay dưới nút PayPal.
