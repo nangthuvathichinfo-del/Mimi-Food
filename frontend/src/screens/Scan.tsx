@@ -40,6 +40,8 @@ export function Scan() {
   const [session, setSession] = useState(0);
   const [bg, setBg] = useState<BgBill | null>(null);
   const camera = useCamera();
+  // Quét bill hybrid: mở màn chụp là tải sẵn phần Nano ở nền, để lúc bấm "Xong" không phải chờ.
+  useEffect(() => { if (RECEIPT_NANO_ENABLED) void import("../hybrid/receiptNano").catch(() => undefined); }, []);
 
   function readBg(receiptId: string, images: Blob[]) {
     setBg({ receiptId, images, status: "reading" });
