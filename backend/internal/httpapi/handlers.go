@@ -120,6 +120,42 @@ func uploadErr(err error) error {
 	return apperr.Wrap(apperr.CodeBadRequest, "Couldn't read the image data.", err)
 }
 
+// receiptTextReader: Receipts có thêm ReadText (quét bill hybrid, Gemini Nano đọc ảnh trên máy).
+type receiptTextReader interface {
+	ReadText(ctx context.Context, p authz.Principal, receiptID, lang string, pages []receipt.TextPage) (receipt.Draft, error)
+}
+
+// maxReadTextBody: chữ của tối đa 3 ảnh bill, dư nhiều so với 150 dòng.
+const maxReadTextBody = 128 << 10
+
+// readReceiptText nhận JSON {receipt_id, lang, pages}: các dòng Gemini Nano đã đọc trên máy.
+// Không có ảnh. Lỗi nào thì app gửi ảnh lên POST /receipts/read như cũ.
+func (s *Server) readReceiptText(w http.ResponseWriter, r *http.Request) {
+	tr, ok := s.receipts.(receiptTextReader)
+	if !ok {
+		s.writeError(w, r, apperr.New(apperr.CodeNotImplemented, "On-device receipt reading is not available."))
+		return
+	}
+	var req struct {
+		ReceiptID string             `json:"receipt_id"`
+		Lang      string             `json:"lang"`
+		Pages     []receipt.TextPage `json:"pages"`
+	}
+	if err := decodeJSON(w, r, &req, maxReadTextBody); err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	if req.Lang != "en" {
+		req.Lang = "vi"
+	}
+	d, err := tr.ReadText(r.Context(), principalFrom(r.Context()), req.ReceiptID, req.Lang, req.Pages)
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, d)
+}
+
 func (s *Server) saveReceipt(w http.ResponseWriter, r *http.Request) {
 	var req receipt.SaveRequest
 	if err := decodeJSON(w, r, &req, maxJSONBody); err != nil {

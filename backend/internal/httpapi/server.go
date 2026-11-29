@@ -314,6 +314,7 @@ func (s *Server) Handler() http.Handler {
 	private("PUT /settings", s.defaultTimeout, s.putSettings)
 	private("GET /home", s.defaultTimeout, s.getHome)
 	private("POST /receipts/read", s.readTimeout, s.readReceipt)
+	private("POST /receipts/read-text", s.readTimeout, s.readReceiptText)
 	private("POST /receipts", s.defaultTimeout, s.saveReceipt)
 	private("GET /items", s.defaultTimeout, s.listItems)
 	private("GET /items/{key}", s.defaultTimeout, s.getItem)

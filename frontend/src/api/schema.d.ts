@@ -518,6 +518,77 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/receipts/read-text": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Quét bill hybrid: dựng bản nháp từ chữ Gemini Nano đã đọc trên máy (không có ảnh)
+         * @description Gemini Nano đọc ảnh bill trên máy người dùng; app gửi các dòng chữ. Server kiểm tra như dữ liệu
+         *     người dùng nhập (tối đa 3 trang, 80 dòng/trang, 150 dòng, tên tối đa 120 ký tự, số tiền là số),
+         *     nhờ Gemini Cloud xếp nhóm bằng một lượt chỉ có chữ (không gửi số tiền), rồi chạy đúng các bước của
+         *     /receipts/read. Cùng quota với /receipts/read. Bản nháp có read_by=on_device. Lỗi nào thì app gửi ảnh
+         *     lên /receipts/read.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        receipt_id: components["schemas"]["ClientId"];
+                        /**
+                         * @default vi
+                         * @enum {string}
+                         */
+                        lang?: "vi" | "en";
+                        pages: {
+                            store?: string;
+                            purchased_on?: string;
+                            currency?: string;
+                            total_printed?: string;
+                            discount_total?: string;
+                            lines: {
+                                raw_name: string;
+                                qty?: number;
+                                unit?: string;
+                                amount: string;
+                            }[];
+                        }[];
+                    };
+                };
+            };
+            responses: {
+                /** @description Bản nháp */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Draft"];
+                    };
+                };
+                422: components["responses"]["Error"];
+                429: components["responses"]["Error"];
+                501: components["responses"]["Error"];
+                503: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/receipts": {
         parameters: {
             query?: never;
@@ -3832,6 +3903,11 @@ export interface components {
             total_printed?: string;
             discount_total?: string;
             lines?: components["schemas"]["DraftLine"][];
+            /**
+             * @description on_device: Gemini Nano đọc ảnh trên máy, Cloud chỉ xếp nhóm
+             * @enum {string}
+             */
+            read_by?: "on_device" | "cloud";
             sum_vnd?: components["schemas"]["Vnd"];
             total_mismatch?: boolean;
             fx?: {

@@ -89,6 +89,8 @@ KEY="$(gcloud recaptcha keys list --filter="displayName=mimi-web" --format='valu
 [ -n "$KEY" ] && echo "VITE_RECAPTCHA_ENTERPRISE_KEY=${KEY##*/}" >> "$ROOT/frontend/.env.production"
 # Gemini Cloud qua Vertex AI (mặc định, tính vào Google Cloud billing/credit dùng thử). AI_BACKEND=googleai để quay lại Gemini Developer API.
 if [ "${AI_BACKEND:-vertex}" = vertex ]; then echo "VITE_AI_BACKEND=vertex" >> "$ROOT/frontend/.env.production"; fi
+# Quét bill hybrid (Gemini Nano đọc ảnh trên máy): chỉ bật khi RECEIPT_NANO=1, ví dụ trên mimi-food-devpost.
+if [ "${RECEIPT_NANO:-0}" = 1 ]; then echo "VITE_RECEIPT_NANO=1" >> "$ROOT/frontend/.env.production"; fi
 # PayPal Client ID (không phải bí mật) lấy đúng giá trị mimi-api đang dùng, để nút PayPal khớp máy chủ.
 PAYPAL_CLIENT_ID="$(gcloud run services describe mimi-api --region "$REGION" --format=json | python3 -c '
 import json,sys

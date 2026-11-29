@@ -154,6 +154,8 @@ type Draft struct {
 	FXMissing       bool  `json:"fx_missing"`
 	Pages           int   `json:"pages"`
 	UnreadablePages int   `json:"unreadable_pages"` // luôn 0 khi trả về: ảnh lỗi trả mã unreadable_image
+	// ReadBy: on_device (Gemini Nano đọc ảnh trên máy, Cloud chỉ xếp nhóm) | cloud. Rỗng ở bản nháp cũ.
+	ReadBy string `json:"read_by,omitempty"`
 }
 
 type DraftCache interface {

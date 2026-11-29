@@ -197,6 +197,8 @@ export const en = {
     noPriceNote: "price unknown, not counted in the total",
     noPriceCount: (n: number) => `${plural(n, "item", "items")} with unknown price, not counted in the total`,
     unreadablePages: (n: number) => `${plural(n, "photo", "photos")} couldn't be read. Retake if items are missing.`,
+    readOnDevice: "Read on this device (Gemini Nano)",
+    readInCloud: "Read with Gemini Cloud",
     noStore: "Store name not found",
     noDate: "No date",
     qty: (q: number) => `Qty ${q}`,
