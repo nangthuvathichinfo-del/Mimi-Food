@@ -370,6 +370,14 @@ function Review({ detected, dish, setDish, alts, rows, setRows, steps, busy, not
   const toggle = (id: string) => setOpen((o) => { const n = new Set(o); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   // Stage 9: "Mimi detected: … [✓ Correct] [Edit]". AI chưa chắc thì mở sẵn phần sửa.
   const [dishMode, setDishMode] = useState<"ask" | "correct" | "edit">(alts.confirm || !detected ? "edit" : "ask");
+  // Gợi ý tên món khi gõ (29/11): ~1.100 tên món FNDDS đã duyệt, chỉ là gợi ý, người dùng tự chọn. Tải lười khi mở ô sửa.
+  const [dishOptions, setDishOptions] = useState<string[]>([]);
+  useEffect(() => {
+    if (dishMode !== "edit" || dishOptions.length) return;
+    let live = true;
+    void import("../food/dishNames.json").then((m) => { if (live) setDishOptions(m.default as string[]); }).catch(() => {});
+    return () => { live = false; };
+  }, [dishMode, dishOptions.length]);
   const patch = (id: string, p: Partial<ReviewRow>) => setRows((rs) => rs.map((r) => (r.id === id ? { ...r, ...p } : r)));
   async function research(r: ReviewRow) {
     patch(r.id, { matchError: undefined });
@@ -410,7 +418,9 @@ function Review({ detected, dish, setDish, alts, rows, setRows, steps, busy, not
       {dishMode === "edit" && (
         <label className="food__field">
           <span>{ft.review.dish}</span>
-          <input value={dish} onChange={(e) => setDish(e.target.value)} onBlur={() => setDish(canonicalDishName(dish))} maxLength={120} autoFocus={!alts.confirm} />
+          <input value={dish} onChange={(e) => setDish(e.target.value)} onBlur={() => setDish(canonicalDishName(dish))} maxLength={120} autoFocus={!alts.confirm}
+            list="dish-names" autoComplete="off" />
+          <datalist id="dish-names">{dishOptions.map((n) => <option key={n} value={n} />)}</datalist>
         </label>
       )}
       {dishMode === "edit" && alts.list.length > 0 && (

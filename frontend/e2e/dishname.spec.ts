@@ -54,3 +54,11 @@ test("kết quả quét ảnh và gợi ý AI dùng tên chuẩn", () => {
   ] }, []);
   expect(s.map((x) => x.name)).toEqual(["Grilled Salmon with Quinoa"]);
 });
+
+test("dishNames.json: tên đã chuẩn hoá, không trùng, không tên thương hiệu", async () => {
+  const names = (await import("../src/food/dishNames.json", { with: { type: "json" } })).default as string[];
+  expect(names.length).toBeGreaterThan(1000);
+  expect(new Set(names.map(dishKey)).size).toBe(names.length);
+  for (const n of ["Eggs on Toast", "Chicken & Rice with Broccoli", "Turkey Sandwich", "Salmon with Potatoes", "Oatmeal with Banana"]) expect(names).toContain(n);
+  expect(names.some((n) => /big mac|whopper|mcdonald|burger king/i.test(n))).toBe(false);
+});
