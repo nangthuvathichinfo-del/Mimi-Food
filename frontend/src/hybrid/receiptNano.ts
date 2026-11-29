@@ -91,6 +91,37 @@ export function parseNanoPage(j: unknown): TextPage {
   };
 }
 
+/**
+ * Nano chạm giới hạn chữ trả về mà bill còn dòng: JSON bị cắt ngang. Giữ các dòng đã đóng ngoặc đủ và báo
+ * bill bị cắt (bạn chốt 29/11: chỉ gửi phần đã đọc, không gửi Cloud). JSON đủ mà sai nội dung thì trả null.
+ */
+export function salvageCutPage(text: string): TextPage | null {
+  const body = text.trim().replace(/^```(?:json)?/, "").replace(/```$/, "").trim();
+  try {
+    JSON.parse(body);
+    return null;
+  } catch {
+    /* bị cắt: đọc tiếp bên dưới */
+  }
+  if (!/"readable"\s*:\s*true/.test(body)) return null;
+  const at = body.indexOf('"lines"');
+  if (at < 0) return null;
+  const head = body.slice(0, at);
+  const field = (k: string) => {
+    const m = head.match(new RegExp(`"${k}"\\s*:\\s*"((?:[^"\\\\]|\\\\.)*)"`));
+    try { return m ? (JSON.parse(`"${m[1]}"`) as string) : ""; } catch { return ""; }
+  };
+  const lines: unknown[] = [];
+  for (const m of body.slice(at).matchAll(/\{[^{}]*\}/g)) {
+    try { lines.push(JSON.parse(m[0])); } catch { /* dòng hỏng: bỏ */ }
+  }
+  try {
+    return parseNanoPage({ readable: true, store: field("store"), purchased_on: field("purchased_on"), currency: field("currency"), total_printed: field("total_printed"), lines });
+  } catch {
+    return null;
+  }
+}
+
 function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
   return new Promise((resolve, reject) => {
     const t = setTimeout(() => reject(new Error(`Reading took over ${Math.round(ms / 1000)} s`)), ms);
@@ -113,21 +144,25 @@ export function sdkWorthTrying(photoCount: number): boolean {
   return !/Android/i.test(navigator.userAgent);
 }
 
-export type SdkRead = { pages: TextPage[]; readBy: "on_device" | "cloud" };
+/** cutPages: số ảnh Nano bị cắt ở giới hạn chữ (chỉ có phần đầu bill). */
+export type SdkRead = { pages: TextPage[]; readBy: "on_device" | "cloud"; cutPages: number };
 
-async function readPage(img: Blob): Promise<{ page: TextPage; r: HybridResult }> {
+async function readPage(img: Blob): Promise<{ page: TextPage; r: HybridResult; cut: boolean }> {
   // Ảnh bill cần chữ rõ: cạnh dài 1536 px thay vì 1024 như ảnh món ăn.
   const parts = [RECEIPT_PROMPT, await imagePart(img, 1536)];
   const r = await withTimeout(runHybrid(hybridModel(), parts), PAGE_TIMEOUT_MS);
   if (r.source === "ON_DEVICE") recordOnDevice(r.ms);
   try {
-    return { page: parseNanoPage(JSON.parse(r.text)), r };
+    return { page: parseNanoPage(JSON.parse(r.text)), r, cut: false };
   } catch (e) {
+    // Nano bị cắt ở giới hạn chữ: giữ phần đã đọc, báo trên màn sửa, không gửi Cloud.
+    const partial = r.source === "ON_DEVICE" ? salvageCutPage(r.text) : null;
+    if (partial) return { page: partial, r, cut: true };
     // Nano chạy nhưng kết quả không dùng được (chép sai tiền, thiếu dòng, JSON hỏng): hỏi Cloud qua SDK,
     // đúng luật quét ảnh (Nano trước, không được thì Cloud). Cloud cũng lỗi thì ném ra để gửi ảnh lên server.
     if (r.source !== "ON_DEVICE") throw e;
     const c = await withTimeout(runHybrid(cloudModel(), parts), PAGE_TIMEOUT_MS);
-    return { page: parseNanoPage(JSON.parse(c.text)), r: c };
+    return { page: parseNanoPage(JSON.parse(c.text)), r: c, cut: false };
   }
 }
 
@@ -136,23 +171,25 @@ async function readPage(img: Blob): Promise<{ page: TextPage; r: HybridResult }>
  * Cloud), cùng prompt và schema. Trả về một trang + nơi chạy thật theo SDK. APK cũ chưa có tác vụ này thì
  * cầu nối báo lỗi và app gửi ảnh lên server như trước.
  */
-async function readPageNative(bridge: NativeAI, img: Blob): Promise<{ page: TextPage; source: string }> {
+async function readPageNative(bridge: NativeAI, img: Blob): Promise<{ page: TextPage; source: string; cut: boolean }> {
   const part = (await imagePart(img, 1536)) as { inlineData: { data: string } };
   const out = JSON.parse(await bridge.run("receipt-read", JSON.stringify({ mimeType: "image/jpeg", data: part.inlineData.data })));
-  return { page: parseNanoPage({ readable: true, ...(out?.page ?? {}) }), source: String(out?.source ?? "") };
+  return { page: parseNanoPage({ readable: true, ...(out?.page ?? {}) }), source: String(out?.source ?? ""), cut: out?.cut === true };
 }
 
 /** Đọc mọi ảnh bằng SDK. Nhãn "trên máy" chỉ khi MỌI ảnh do Nano đọc (theo inferenceSource của SDK). */
 export async function readWithSdk(images: Blob[]): Promise<SdkRead> {
   const pages: TextPage[] = [];
   let allOnDevice = true;
+  let cutPages = 0;
   const bridge = nativeAI();
   for (const img of images) {
-    const { page, source } = bridge
+    const { page, source, cut } = bridge
       ? await withTimeout(readPageNative(bridge, img), 2 * PAGE_TIMEOUT_MS)
-      : await readPage(img).then(({ page, r }) => ({ page, source: r.source as string }));
+      : await readPage(img).then(({ page, r, cut }) => ({ page, source: r.source as string, cut }));
     if (source !== "ON_DEVICE") allOnDevice = false;
+    if (cut) cutPages++;
     pages.push(page);
   }
-  return { pages, readBy: allOnDevice ? "on_device" : "cloud" };
+  return { pages, readBy: allOnDevice ? "on_device" : "cloud", cutPages };
 }

@@ -197,7 +197,7 @@ class NativeBridge(private val ctx: Context, private val web: WebView, private v
             bitmap.recycle()
         }
         read.attempts.forEach { log.attempt(scanId, it, ReceiptText.PROMPT_VERSION) }
-        return json.encodeToString(ReceiptBridgeResult.serializer(), ReceiptBridgeResult(read.page, read.source.name))
+        return json.encodeToString(ReceiptBridgeResult.serializer(), ReceiptBridgeResult(read.page, read.source.name, read.cut))
     }
 
     companion object {

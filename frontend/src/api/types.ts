@@ -144,6 +144,8 @@ export type ReceiptDraft = {
   unreadable_pages: number;
   /** on_device: Gemini Nano đọc ảnh trên máy (Cloud chỉ xếp nhóm); cloud: Gemini Cloud đọc ảnh. Vắng ở bản nháp cũ. */
   read_by?: "on_device" | "cloud";
+  /** Chỉ phía app: số ảnh Nano đọc bị cắt ở giới hạn chữ trả về (thiếu các dòng cuối). */
+  cut_pages?: number;
 };
 
 /** Thân POST /receipts (SaveReceipt). Backend từ chối mọi trường không có ở đây. */

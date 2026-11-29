@@ -4,6 +4,8 @@ import com.google.firebase.ai.annotations.Generable
 import com.google.firebase.ai.annotations.Guide
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.serializer
+import kotlinx.serialization.json.Json
 
 /**
  * Mimi Scan Receipt trên Android: Nano (AICore) hoặc Cloud đọc ảnh bill ra các dòng chữ, cùng nội dung với
@@ -79,6 +81,42 @@ object ReceiptText {
         "unit (as printed next to the quantity, empty if none) and amount (the line total exactly as printed, keep a minus sign for discounts). " +
         "Also give store, purchasedOn (YYYY-MM-DD, empty if not printed), currency (ISO 4217, VND if unsure) and totalPrinted (empty if none)."
 
+    /**
+     * Lượt đọc chính (Nano trước) trả về chữ JSON thay vì structured output, để khi Nano chạm giới hạn token
+     * mà bill còn dòng thì vẫn giữ được các dòng đã đọc xong (bạn chốt 29/11: báo bill bị cắt, chỉ gửi phần đã đọc).
+     */
+    val TEXT_PROMPT = PROMPT + " Reply with JSON only, no other text, with the keys in this order: " +
+        "{\"readable\":true,\"store\":\"\",\"purchasedOn\":\"\",\"currency\":\"\",\"totalPrinted\":\"\"," +
+        "\"lines\":[{\"rawName\":\"\",\"qty\":\"1\",\"unit\":\"\",\"amount\":\"\"}]}"
+
+    private val lenient = Json { ignoreUnknownKeys = true; isLenient = true; coerceInputValues = true }
+    private val OBJECT = Regex("\\{[^{}]*\\}")
+    private val READABLE = Regex("\"readable\"\\s*:\\s*true")
+
+    private fun field(head: String, key: String): String {
+        val m = Regex("\"" + key + "\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\"").find(head) ?: return ""
+        return runCatching { lenient.decodeFromString(String.serializer(), "\"" + m.groupValues[1] + "\"") }.getOrDefault("")
+    }
+
+    /**
+     * Đọc chữ JSON của model. JSON đủ: kiểm tra như parse(). JSON bị cắt ngang (chạm giới hạn token) và
+     * allowCut: giữ các dòng đã đóng ngoặc đủ, cut = true. Còn lại ném lỗi để hỏi Cloud.
+     */
+    fun parseText(text: String, allowCut: Boolean): TextRead {
+        val body = text.trim().removePrefix("```json").removePrefix("```").removeSuffix("```").trim()
+        val full = runCatching { lenient.decodeFromString(ReadDto.serializer(), body) }.getOrNull()
+        if (full != null) return TextRead(parse(full.toRead()), cut = false)
+        if (!allowCut || !READABLE.containsMatchIn(body)) throw IllegalStateException("not JSON")
+        val at = body.indexOf("\"lines\"")
+        if (at < 0) throw IllegalStateException("no lines")
+        val head = body.substring(0, at)
+        val lines = OBJECT.findAll(body, at)
+            .mapNotNull { runCatching { lenient.decodeFromString(LineDto.serializer(), it.value) }.getOrNull() }
+            .toList()
+        val dto = ReadDto(true, field(head, "store"), field(head, "purchasedOn"), field(head, "currency"), field(head, "totalPrinted"), lines)
+        return TextRead(parse(dto.toRead()), cut = true)
+    }
+
     private fun clean(s: String, max: Int) = s.trim().take(max)
 
     fun parse(r: ReceiptRead): TextPage {
@@ -109,4 +147,22 @@ object ReceiptText {
 
 /** Kết quả trả về web qua cầu nối cho tác vụ "receipt-read": một trang + nơi chạy thật theo SDK. */
 @Serializable
-data class ReceiptBridgeResult(val page: TextPage, val source: String)
+data class ReceiptBridgeResult(val page: TextPage, val source: String, val cut: Boolean = false)
+
+/** Một trang đọc từ chữ; cut = Nano chạm giới hạn chữ trả về, các dòng sau chưa đọc. */
+data class TextRead(val page: TextPage, val cut: Boolean)
+
+@Serializable
+private data class LineDto(val rawName: String = "", val qty: String = "1", val unit: String = "", val amount: String = "")
+
+@Serializable
+private data class ReadDto(
+    val readable: Boolean = false,
+    val store: String = "",
+    val purchasedOn: String = "",
+    val currency: String = "",
+    val totalPrinted: String = "",
+    val lines: List<LineDto> = emptyList(),
+) {
+    fun toRead() = ReceiptRead(readable, store, purchasedOn, currency, totalPrinted, lines.map { ReceiptItemLine(it.rawName, it.qty, it.unit, it.amount) })
+}

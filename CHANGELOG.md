@@ -10,7 +10,8 @@ Mới nhất ở trên cùng.
 - App Android có tác vụ mới `receipt-read` trong cầu nối native (`NativeBridge.kt`, `ReceiptReader.kt`, `Receipt.kt`): Firebase AI Logic Android chế độ PREFER_ON_DEVICE, Gemini Nano trên AICore đọc ảnh bill (1536 px) ra các dòng chữ, cùng prompt và kiểm tra với web. Nano lỗi hoặc đọc ra kết quả không dùng được thì hỏi Cloud (ONLY_IN_CLOUD). Nhãn nơi đọc lấy từ inferenceSource.
 - Web (`receiptNano.ts`): trong app Android có cầu nối thì đọc bill qua cầu nối, rồi gửi chữ lên `POST /receipts/read-text` như trên PC. APK cũ chưa có tác vụ này, trình duyệt trên Android, hoặc lỗi bất kỳ: gửi ảnh lên server như trước.
 - Log trên máy chỉ ghi nơi chạy, thời gian, lỗi; không ghi chữ trên bill.
-- Kiểm tra: unit test `ReceiptTextTest` (CI Android), `tsc -b`, Playwright bản thử với cầu nối giả: đọc được → màn xác nhận "Đọc trên máy (Gemini Nano)"; APK cũ báo "Unknown task" → gửi ảnh lên server. Chưa test Nano thật trên Samsung. Giới hạn chữ trả về trên máy đặt 1.024 token; bill dài quá thì app tự hỏi Cloud.
+- Kiểm tra: unit test `ReceiptTextTest` (CI Android), `tsc -b`, Playwright bản thử với cầu nối giả: đọc được → màn xác nhận "Đọc trên máy (Gemini Nano)"; APK cũ báo "Unknown task" → gửi ảnh lên server. Chưa test Nano thật trên Samsung.
+- Bill dài hơn giới hạn chữ Nano trả về (trên máy 1.024 token, khoảng 20 đến 30 dòng): app giữ các dòng đã đọc xong, chỉ gửi phần đó lên `read-text`, không gửi Cloud, và màn sửa báo "Bill dài hơn giới hạn đọc trên máy…" (`cut_pages`, chỉ phía app). Áp dụng cho cả web (`salvageCutPage`) và Android (`ReceiptText.parseText`; lượt Nano trả chữ JSON thay vì structured output để giữ được phần đã đọc). Cloud dự phòng vẫn dùng structured output.
 
 ## 2026-11-29 (chiều) · Quét hóa đơn: đọc ảnh qua Firebase AI Logic hybrid inference (phương án B)
 

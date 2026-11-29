@@ -37,4 +37,31 @@ class ReceiptTextTest {
         assertEquals("", p.currency)
         assertEquals("", p.totalPrinted)
     }
+
+    private val full = """{"readable":true,"store":"Bách Hóa Xanh","purchasedOn":"2026-11-29","currency":"VND","totalPrinted":"76.000",""" +
+        """"lines":[{"rawName":"Sữa tươi 1L","qty":2,"unit":"hộp","amount":"64.000"},{"rawName":"Cà chua","qty":"0.5","unit":"kg","amount":"12.000"}]}"""
+
+    @Test fun fullJsonIsNotCut() {
+        val r = ReceiptText.parseText("```json\n$full\n```", allowCut = true)
+        assertEquals(false, r.cut)
+        assertEquals(2, r.page.lines.size)
+        assertEquals(2.0, r.page.lines[0].qty, 0.0)
+        assertEquals("Bách Hóa Xanh", r.page.store)
+    }
+
+    @Test fun cutJsonKeepsFinishedLines() {
+        val cut = full.substring(0, full.indexOf("\"Cà chua\"") + 12)
+        val r = ReceiptText.parseText(cut, allowCut = true)
+        assertEquals(true, r.cut)
+        assertEquals(1, r.page.lines.size)
+        assertEquals("76.000", r.page.totalPrinted)
+        assertEquals("2026-11-29", r.page.purchasedOn)
+    }
+
+    @Test fun cutJsonFromCloudOrGarbageAsksCloud() {
+        val cut = full.substring(0, full.indexOf("\"Cà chua\"") + 12)
+        assertThrows(IllegalStateException::class.java) { ReceiptText.parseText(cut, allowCut = false) }
+        assertThrows(IllegalStateException::class.java) { ReceiptText.parseText("Sorry, I can't read this.", allowCut = true) }
+        assertThrows(IllegalStateException::class.java) { ReceiptText.parseText("""{"readable":true,"store":"X","lines":[{"rawNa""", allowCut = true) }
+    }
 }
