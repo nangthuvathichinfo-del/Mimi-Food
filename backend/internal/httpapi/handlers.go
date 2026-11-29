@@ -122,7 +122,7 @@ func uploadErr(err error) error {
 
 // receiptTextReader: Receipts có thêm ReadText (quét bill hybrid, Gemini Nano đọc ảnh trên máy).
 type receiptTextReader interface {
-	ReadText(ctx context.Context, p authz.Principal, receiptID, lang string, pages []receipt.TextPage) (receipt.Draft, error)
+	ReadText(ctx context.Context, p authz.Principal, receiptID, lang, readBy string, pages []receipt.TextPage) (receipt.Draft, error)
 }
 
 // maxReadTextBody: chữ của tối đa 3 ảnh bill, dư nhiều so với 150 dòng.
@@ -139,6 +139,7 @@ func (s *Server) readReceiptText(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		ReceiptID string             `json:"receipt_id"`
 		Lang      string             `json:"lang"`
+		ReadBy    string             `json:"read_by"` // on_device | cloud, theo inferenceSource của SDK
 		Pages     []receipt.TextPage `json:"pages"`
 	}
 	if err := decodeJSON(w, r, &req, maxReadTextBody); err != nil {
@@ -148,7 +149,7 @@ func (s *Server) readReceiptText(w http.ResponseWriter, r *http.Request) {
 	if req.Lang != "en" {
 		req.Lang = "vi"
 	}
-	d, err := tr.ReadText(r.Context(), principalFrom(r.Context()), req.ReceiptID, req.Lang, req.Pages)
+	d, err := tr.ReadText(r.Context(), principalFrom(r.Context()), req.ReceiptID, req.Lang, req.ReadBy, req.Pages)
 	if err != nil {
 		s.writeError(w, r, err)
 		return

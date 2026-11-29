@@ -44,7 +44,7 @@ func TestReadText(t *testing.T) {
 	t.Run("builds the same draft as the image path, marked on_device", func(t *testing.T) {
 		q := &fakeQuota{}
 		c := &fakeClassifier{fn: classOK}
-		d, err := textSvc(t, c, q).ReadText(context.Background(), owner, "r-t1", "vi", []TextPage{page})
+		d, err := textSvc(t, c, q).ReadText(context.Background(), owner, "r-t1", "vi", ReadByOnDevice, []TextPage{page})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -59,9 +59,16 @@ func TestReadText(t *testing.T) {
 		}
 	})
 
+	t.Run("unknown read_by never shows on_device", func(t *testing.T) {
+		d, err := textSvc(t, &fakeClassifier{fn: classOK}, &fakeQuota{}).ReadText(context.Background(), owner, "r-t6", "vi", "gpu", []TextPage{page})
+		if err != nil || d.ReadBy != ReadByCloud {
+			t.Fatalf("read_by %q err %v", d.ReadBy, err)
+		}
+	})
+
 	t.Run("amounts come from the device even if Cloud returns fewer lines", func(t *testing.T) {
 		c := &fakeClassifier{fn: func([]TextLine) ([]LineClass, error) { return []LineClass{{CategoryKey: "sua"}}, nil }}
-		d, err := textSvc(t, c, &fakeQuota{}).ReadText(context.Background(), owner, "r-t2", "vi", []TextPage{page})
+		d, err := textSvc(t, c, &fakeQuota{}).ReadText(context.Background(), owner, "r-t2", "vi", "cloud", []TextPage{page})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -86,7 +93,7 @@ func TestReadText(t *testing.T) {
 		for name, pages := range cases {
 			q := &fakeQuota{}
 			c := &fakeClassifier{fn: classOK}
-			_, err := textSvc(t, c, q).ReadText(context.Background(), owner, "r-bad", "vi", pages)
+			_, err := textSvc(t, c, q).ReadText(context.Background(), owner, "r-bad", "vi", "cloud", pages)
 			if err == nil {
 				t.Fatalf("%s: accepted", name)
 			}
@@ -98,7 +105,7 @@ func TestReadText(t *testing.T) {
 
 	t.Run("classifier gets the cleaned device text", func(t *testing.T) {
 		c := &fakeClassifier{fn: classOK}
-		if _, err := textSvc(t, c, &fakeQuota{}).ReadText(context.Background(), owner, "r-t3", "vi", []TextPage{page}); err != nil {
+		if _, err := textSvc(t, c, &fakeQuota{}).ReadText(context.Background(), owner, "r-t3", "vi", "cloud", []TextPage{page}); err != nil {
 			t.Fatal(err)
 		}
 		if c.got[0].RawName != "Sữa tươi" {
@@ -109,14 +116,14 @@ func TestReadText(t *testing.T) {
 	t.Run("Cloud failure releases quota", func(t *testing.T) {
 		q := &fakeQuota{}
 		c := &fakeClassifier{fn: func([]TextLine) ([]LineClass, error) { return nil, ErrTransient }}
-		_, err := textSvc(t, c, q).ReadText(context.Background(), owner, "r-t4", "vi", []TextPage{page})
+		_, err := textSvc(t, c, q).ReadText(context.Background(), owner, "r-t4", "vi", "cloud", []TextPage{page})
 		if code(err) != apperr.CodeReadFailed || q.released != 1 || c.calls != 2 {
 			t.Fatalf("code %q released %d calls %d", code(err), q.released, c.calls)
 		}
 	})
 
 	t.Run("no classifier configured", func(t *testing.T) {
-		_, err := textSvc(t, nil, &fakeQuota{}).ReadText(context.Background(), owner, "r-t5", "vi", []TextPage{page})
+		_, err := textSvc(t, nil, &fakeQuota{}).ReadText(context.Background(), owner, "r-t5", "vi", "cloud", []TextPage{page})
 		if code(err) != apperr.CodeNotImplemented {
 			t.Fatalf("code %q", code(err))
 		}

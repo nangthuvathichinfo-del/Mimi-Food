@@ -371,6 +371,21 @@ async function mockCore(method: string, url: URL, init: RequestInit): Promise<Re
     }
   }
 
+  // Quét bill hybrid (bản thử): dựng bản nháp từ chữ Firebase AI Logic đã đọc, không xếp nhóm.
+  if (method === "POST" && p === "/receipts/read-text") {
+    await delay(600);
+    const req = JSON.parse(String(init.body)) as { receipt_id: string; read_by?: string; pages: { store?: string; lines: { raw_name: string; qty: number; amount: string }[] }[] };
+    const lines = req.pages.flatMap((pg) => pg.lines).map((l, i) => {
+      const vnd = Number(l.amount.replace(/[.,]/g, "")) || 0;
+      return { line_id: `l${i + 1}`, name: l.raw_name, raw_name: l.raw_name, qty: l.qty, amount: l.amount, amount_vnd: vnd, habit: true, needs_review: true, review_reasons: ["missing_group"] };
+    });
+    return json({
+      receipt_id: req.receipt_id, store: req.pages[0]?.store || undefined, currency: "VND", lines,
+      sum_vnd: lines.reduce((a, l) => a + l.amount_vnd, 0), total_mismatch: false, fx_missing: false,
+      pages: req.pages.length, unreadable_pages: 0, read_by: req.read_by === "on_device" ? "on_device" : "cloud",
+    });
+  }
+
   if (method === "POST" && p === "/receipts/read") {
     await delay(1400);
     const form = init.body as FormData;

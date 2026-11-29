@@ -5,6 +5,12 @@ Mới nhất ở trên cùng.
 
 ---
 
+## 2026-11-29 (chiều) · Quét hóa đơn: đọc ảnh qua Firebase AI Logic hybrid inference (phương án B)
+
+- Bước đọc ảnh bill dùng đúng cách của quét món: Chrome có Nano thì PREFER_ON_DEVICE (Nano trên máy, SDK tự chuyển Gemini Cloud), trình duyệt khác ONLY_IN_CLOUD qua SDK. Nano đọc ra kết quả không dùng được thì hỏi Cloud qua SDK. App Android và mọi lỗi SDK vẫn về đường cũ `POST /receipts/read`.
+- Cloud qua SDK nới `maxOutputTokens` lên 8192 cho bill dài. `POST /receipts/read-text` nhận `read_by` (theo inferenceSource) để hiện đúng nhãn "Đọc trên máy" / "Đọc bằng Gemini Cloud".
+- Bản thử (mock) có `/receipts/read-text`. Kiểm tra: `go test ./internal/receipt/ ./internal/httpapi/`, `tsc -b`, Playwright bản thử: SDK đọc được → read-text → màn xác nhận; SDK lỗi → gửi ảnh lên server. Chưa test Nano thật.
+
 ## 2026-11-29 · Đổi tên app thành Mimi AI
 
 - Nhánh `claude/project-thread-qs3cge`. Tên người dùng thấy đổi từ "Mimi Food" thành "Mimi AI": đầu Trang chủ, logo,

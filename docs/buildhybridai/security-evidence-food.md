@@ -84,3 +84,10 @@ bằng budget alert + xóa token sau 16/12); (c) để Cloud trên APK chỉ cho
 - Mật khẩu chỉ nằm trong ô "Testing instructions" của Devpost (giám khảo xem), không ở repo. Brute force: Firebase
   tự chặn (`auth/too-many-requests`).
 - Sau 16/12: xóa user này trong console (hoặc đổi mật khẩu) và tắt provider Email/Password nếu không dùng nữa.
+
+## Quét hóa đơn hybrid (29/11, công tắc `RECEIPT_NANO`, tắt mặc định)
+
+- Đọc ảnh bill qua Firebase AI Logic hybrid inference (Nano trên Chrome, SDK tự chuyển Gemini Cloud), giống quét món. Cloud qua SDK: `maxOutputTokens` 8192 (bill tối đa 80 dòng/ảnh), ảnh ≤ 1536 px, tối đa 3 ảnh/bill, App Check Enforced.
+- ⚠️ Hạn mức 20 bill/ngày/người của server chỉ chặn bước xếp nhóm (`POST /receipts/read-text`), không chặn lượt Cloud đọc ảnh qua SDK. Cùng mức rủi ro với quét món; biện pháp bù như mục chi phí AI ở bảng P0 (App Check, trần token, budget alert).
+- `POST /receipts/read-text`: route private (auth + App Check + quyền ghi hóa đơn), body ≤ 128 KB, chữ từ máy kiểm tra như dữ liệu người dùng nhập (3 trang, 80 dòng/trang, 150 dòng, tên ≤ 120 ký tự, số tiền là số, số lượng 0–10.000) trước khi trừ quota hay gọi Cloud (`TestReadText`). Cloud xếp nhóm không nhận số tiền; tiền, số lượng, tên in trên bill luôn lấy từ bản đọc ở máy. `read_by` chỉ là nhãn hiển thị, giá trị lạ coi là cloud.
+- Log không ghi tên món hay số tiền (chỉ số trang, số dòng, thời gian, mã lỗi).
