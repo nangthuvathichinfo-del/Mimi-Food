@@ -8,7 +8,7 @@ Mới nhất ở trên cùng.
 ## 2026-11-29 · Đổi tên app thành Mimi AI
 
 - Nhánh `claude/project-thread-qs3cge`. Tên người dùng thấy đổi từ "Mimi Food" thành "Mimi AI": đầu Trang chủ, logo,
-  màn đăng nhập (vi/en), tiêu đề tab trình duyệt, tên PWA (manifest), dòng phiên bản cuối Trang chủ, nhãn app Android,
+  màn đăng nhập (vi/en), tiêu đề tab trình duyệt, tên PWA (manifest), dòng phiên bản cuối Trang chủ, nhãn app Android (APK 2.3-hybrid-0.5),
   tiêu đề trang Gate 1, tên bản phát hành APK.
 - Tên tính năng bản tiếng Anh: "Mimi Scan Food", "Mimi Scan Receipt" (màn chọn), tiêu đề màn quét "Mimi Scan Food",
   màn kết quả "Mimi Scan Food Result". Màn chọn vẫn là "Mimi AI Scan". Bản tiếng Việt giữ "Quét món ăn", "Quét hóa đơn".
