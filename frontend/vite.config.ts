@@ -26,8 +26,8 @@ export default defineConfig({
       registerType: "prompt",
       includeAssets: ["icons/mimi.svg", "icons/apple-touch-icon.png"],
       manifest: {
-        name: "Mimi Food",
-        short_name: "Mimi Food",
+        name: "Mimi AI",
+        short_name: "Mimi AI",
         lang: "en",
         start_url: "/",
         scope: "/",

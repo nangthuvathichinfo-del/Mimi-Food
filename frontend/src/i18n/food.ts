@@ -4,13 +4,13 @@ import { uiLang } from "./index";
 const en = {
   chooser: {
     title: "Mimi AI Scan",
-    receipt: "Scan Receipt", receiptSub: "Track spending & inventory",
-    food: "Scan Food", foodSub: "Identify ingredients & nutrition",
+    receipt: "Mimi Scan Receipt", receiptSub: "Track spending & inventory",
+    food: "Mimi Scan Food", foodSub: "Identify ingredients & nutrition",
     history: "Food History",
   },
   home: { scan: "SCAN" },
   pick: {
-    title: "Food Scan", heading: "Scan your meal", sub: "Take a photo to identify ingredients and estimate nutrition",
+    title: "Mimi Scan Food", heading: "Scan your meal", sub: "Take a photo to identify ingredients and estimate nutrition",
     take: "Take Photo", gallery: "Choose from Gallery", tip: "Use a clear, well-lit photo of one plate.",
     analyze: "Analyze meal", change: "Choose another photo",
     privacy: "On Chrome with Gemini Nano the photo is analyzed on this device. Otherwise it is sent to Google Gemini through Firebase to be analyzed.",
@@ -35,7 +35,7 @@ const en = {
     editRow: "Edit ingredient", noMatchShort: "No USDA match yet", cloudCheck: "Ask Cloud to double-check",
   },
   result: {
-    title: "Food Scan Result", estimated: "Estimated Nutrition", per: "per serving", servings: "Servings", kcal: "Calories", protein: "Protein", carbs: "Carbs", fat: "Fat",
+    title: "Mimi Scan Food Result", estimated: "Estimated Nutrition", per: "per serving", servings: "Servings", kcal: "Calories", protein: "Protein", carbs: "Carbs", fat: "Fat",
     ingredients: "Ingredients", edit: "Edit ingredients", save: "Save Meal", saved: "Saved to Food History",
     incomplete: "Some USDA values are missing, so these totals are lower bounds.",
     how: "How Mimi analyzed this meal", usdaLookup: "USDA lookup", nutrientsFrom: "Nutrition values", at: "Analyzed",
