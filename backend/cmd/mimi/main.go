@@ -116,7 +116,7 @@ func serveAPI(ctx context.Context, cfg config.Config, log *slog.Logger, store *f
 	}
 	receipts, err := receipt.New(reader, store, store, store, store, log,
 		receipt.WithDailyLimit(cfg.ReceiptDailyLimit),
-		receipt.WithTaxonomy(taxonomy), receipt.WithPageCache(store), receipt.WithGroupStore(store))
+		receipt.WithTaxonomy(taxonomy), receipt.WithPageCache(store), receipt.WithGroupStore(store), receipt.WithClassifier(reader))
 	if err != nil {
 		return err
 	}

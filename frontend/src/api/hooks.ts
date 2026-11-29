@@ -1,6 +1,7 @@
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { categoryLabel } from "../i18n";
-import { ApiError, UPLOAD_TIMEOUT_MS, apiGet, apiSend, apiSendQueued, apiUploadImages, apiUploadReceipt } from "./client";
+import { ApiError, UPLOAD_TIMEOUT_MS, apiGet, apiSend, apiSendQueued, apiUploadImages } from "./client";
+import { readReceiptHybrid } from "../hybrid/receiptHybrid";
 import { currentPlanId, planQuery, useCurrentPlanId } from "../lib/currentPlan";
 import type {
   Assignment, HistoryReceipt, ReceiptDetail, Basket, BasketPick, BasketPrices, MarketPrices, MarketRefresh, Cart, Delegated, DeliveryObservation, Forecast, HomeSummary, Household, Item, ItemDetail,
@@ -128,7 +129,7 @@ export function useCorrectItem() {
 export function useReadReceipt() {
   return useMutation({
     mutationFn: (v: { receiptId: string; images: Blob[]; lang: string }) =>
-      apiUploadReceipt<ReceiptDraft>(v.receiptId, v.images, v.lang),
+      readReceiptHybrid(v.receiptId, v.images, v.lang), // Nano đọc trước nếu máy có, không thì Cloud như cũ
   });
 }
 

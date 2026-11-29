@@ -189,6 +189,56 @@ paths:
         "422": { description: "receipt_unreadable hoặc validation_failed", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
         "429": { description: "quota_exceeded (fields.limit) hoặc rate_limited", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
         "503": { description: ai_unavailable, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  /receipts/read-text:
+    post:
+      tags: [receipts]
+      summary: "Quét bill hybrid: dựng bản nháp từ chữ Gemini Nano đã đọc trên máy (không có ảnh)"
+      description: |
+        Gemini Nano đọc ảnh bill trên máy người dùng; app gửi các dòng chữ. Server kiểm tra như dữ liệu
+        người dùng nhập (tối đa 3 trang, 80 dòng/trang, 150 dòng, tên tối đa 120 ký tự, số tiền là số),
+        nhờ Gemini Cloud xếp nhóm bằng một lượt chỉ có chữ (không gửi số tiền), rồi chạy đúng các bước của
+        /receipts/read. Cùng quota với /receipts/read. Bản nháp có read_by=on_device. Lỗi nào thì app gửi ảnh
+        lên /receipts/read.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [receipt_id, pages]
+              properties:
+                receipt_id: { $ref: "#/components/schemas/ClientId" }
+                lang: { type: string, enum: [vi, en], default: vi }
+                pages:
+                  type: array
+                  minItems: 1
+                  maxItems: 3
+                  items:
+                    type: object
+                    required: [lines]
+                    properties:
+                      store: { type: string }
+                      purchased_on: { type: string }
+                      currency: { type: string }
+                      total_printed: { type: string }
+                      discount_total: { type: string }
+                      lines:
+                        type: array
+                        maxItems: 80
+                        items:
+                          type: object
+                          required: [raw_name, amount]
+                          properties:
+                            raw_name: { type: string, maxLength: 120 }
+                            qty: { type: number }
+                            unit: { type: string }
+                            amount: { type: string }
+      responses:
+        "200": { description: Bản nháp, content: { application/json: { schema: { $ref: "#/components/schemas/Draft" } } } }
+        "422": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/Error" }
+        "501": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
   /receipts:
     post:
       tags: [receipts]
@@ -1260,6 +1310,7 @@ components:
         total_printed: { type: string }
         discount_total: { type: string }
         lines: { type: array, items: { $ref: "#/components/schemas/DraftLine" } }
+        read_by: { type: string, enum: [on_device, cloud], description: "on_device: Gemini Nano đọc ảnh trên máy, Cloud chỉ xếp nhóm" }
         sum_vnd: { $ref: "#/components/schemas/Vnd" }
         total_mismatch: { type: boolean }
         fx: { type: object, properties: { rate: { type: string }, source: { type: string }, at: { type: string, format: date-time } } }

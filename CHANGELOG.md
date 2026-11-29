@@ -5,6 +5,16 @@ Mới nhất ở trên cùng.
 
 ---
 
+## 2026-11-29 · Quét hóa đơn hybrid: Gemini Nano đọc ảnh bill trên máy (Mimi Food)
+
+Nhánh `claude/project-thread-7bf3go`. Chị chốt: Nano chỉ thay bước đọc ảnh ra chữ, mọi bước sau giữ quy trình cũ ở server. Tắt mặc định; bật bằng `RECEIPT_NANO=1` khi deploy (chỉ mimi-food-devpost).
+
+- `frontend/src/hybrid/receiptHybrid.ts`: Google Chrome desktop có Nano và bill tối đa 3 ảnh thì Nano (ONLY_ON_DEVICE) đọc từng ảnh ra dòng (raw_name, qty, unit, amount), gửi chữ lên `POST /receipts/read-text`. Nano lỗi, đọc thiếu, server từ chối, hoặc máy không có Nano (theo hồ sơ thiết bị): gửi ảnh lên `POST /receipts/read` như cũ.
+- `backend/internal/receipt/text.go`: `ReadText` kiểm tra chữ từ máy như dữ liệu người dùng nhập (3 trang, 80 dòng/trang, 150 dòng, tên ≤ 120 ký tự, số tiền là số, số lượng 0–10.000), dùng chung quota ngày, rồi gọi Cloud một lượt chỉ có chữ để tách tên, xếp nhóm, danh mục, dịch tên (`gemini/classify.go`, không gửi số tiền), rồi chạy đúng autoGroups → merge → FX → giữ bản nháp. Tiền, số lượng, tên in trên bill luôn lấy từ bản Nano.
+- Bản nháp có `read_by` (`on_device` | `cloud`); màn xác nhận hiện "Đọc trên máy (Gemini Nano)" / "Đọc bằng Gemini Cloud" khi công tắc bật.
+- Nano không xếp nhóm vì danh sách ~860 nhóm quá dài cho Nano. Nano yếu tiếng Việt: cần test bill thật trước khi bật. App Android vẫn đi Cloud.
+- Kiểm tra: `go test ./internal/receipt/ ./internal/httpapi/` (thêm `text_test.go`), `npx tsc -b`, `vite build`. Chưa test Nano thật trên Chrome.
+
 ## 2026-11-29 · Gợi ý tên món khi gõ ở màn Review (Mimi Food)
 
 - Ô "Meal name" ở màn Review gợi ý 1.112 tên món (từ bảng FNDDS 2021–2023 đã duyệt `fndds-displayName-da-sua.xlsx`, chỉ dòng là món ăn, kèm 5 món chọn sẵn). Chỉ gợi ý; người dùng tự chọn hoặc gõ tên khác. Không gọi AI, không gọi USDA; danh sách tải lười (file riêng ~28 KB) khi mở ô sửa.

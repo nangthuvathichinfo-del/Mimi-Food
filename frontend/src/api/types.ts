@@ -142,6 +142,8 @@ export type ReceiptDraft = {
   fx_missing: boolean;
   pages: number;
   unreadable_pages: number;
+  /** on_device: Gemini Nano đọc ảnh trên máy (Cloud chỉ xếp nhóm); cloud: Gemini Cloud đọc ảnh. Vắng ở bản nháp cũ. */
+  read_by?: "on_device" | "cloud";
 };
 
 /** Thân POST /receipts (SaveReceipt). Backend từ chối mọi trường không có ở đây. */

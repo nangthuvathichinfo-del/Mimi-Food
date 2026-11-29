@@ -10,7 +10,8 @@ import { planName } from "./PlanList";
 import { m1 } from "../i18n/m1";
 import { currentPlanId } from "../lib/currentPlan";
 import type { ReceiptDraft } from "../api/types";
-import { ApiError, OfflineError, apiUploadReceipt } from "../api/client";
+import { ApiError, OfflineError } from "../api/client";
+import { RECEIPT_NANO_ENABLED, readReceiptHybrid } from "../hybrid/receiptHybrid";
 import { compressReceiptImage, grabFrame } from "../lib/image";
 import { formatDayMonth, formatVnd } from "../lib/text";
 import { MimiMark } from "../components/MimiMark";
@@ -43,7 +44,7 @@ export function Scan() {
   function readBg(receiptId: string, images: Blob[]) {
     setBg({ receiptId, images, status: "reading" });
     const same = (b: BgBill | null) => b?.receiptId === receiptId;
-    apiUploadReceipt<ReceiptDraft>(receiptId, images, uiLang).then(
+    readReceiptHybrid(receiptId, images, uiLang).then(
       (draft) => setBg((b) => (same(b) ? { ...b!, status: "ok", draft } : b)),
       (error) => setBg((b) => (same(b) ? { ...b!, status: "error", error } : b)),
     );
@@ -610,6 +611,7 @@ function Confirm({ draft, onDone, onNext, onContinue }: {
             />
           </label>
         </div>
+        {RECEIPT_NANO_ENABLED && draft.read_by && <p className="check">{draft.read_by === "on_device" ? t.confirm.readOnDevice : t.confirm.readInCloud}</p>}
         {draft.unreadable_pages > 0 && <p className="check warn">{t.confirm.unreadablePages(draft.unreadable_pages)}</p>}
         <ReceiptLines lines={lines} currency={draft.currency} badLine={badLine} onChange={change} extra={planLine} />
         <p className={`check ${matches ? "ok" : "warn"}`}>

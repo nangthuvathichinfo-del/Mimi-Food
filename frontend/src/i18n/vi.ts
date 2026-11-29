@@ -167,6 +167,8 @@ export const vi: Messages = {
     noPriceNote: "chưa rõ giá, không tính vào tổng",
     noPriceCount: (n: number) => `${n} món chưa rõ giá, không tính vào tổng`,
     unreadablePages: (n: number) => `${n} ảnh chưa đọc được. Chụp lại nếu thiếu món.`,
+    readOnDevice: "Đọc trên máy (Gemini Nano)",
+    readInCloud: "Đọc bằng Gemini Cloud",
     noStore: "Chưa đọc được tên cửa hàng",
     noDate: "Chưa có ngày",
     qty: (q) => `Số lượng ${q}`,

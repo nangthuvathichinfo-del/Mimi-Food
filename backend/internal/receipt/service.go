@@ -26,15 +26,16 @@ import (
 
 // Service điều phối đọc và lưu hóa đơn.
 type Service struct {
-	reader Reader
-	pages  PageCache  // nil: không giữ kết quả từng ảnh
-	groups GroupStore // nil: không tự thêm nhóm, món ngoài nhóm để "chưa có nhóm"
-	drafts DraftCache
-	quota  Quota
-	fx     FXRates
-	store  Store
-	log    *slog.Logger
-	now    func() time.Time
+	reader     Reader
+	pages      PageCache      // nil: không giữ kết quả từng ảnh
+	groups     GroupStore     // nil: không tự thêm nhóm, món ngoài nhóm để "chưa có nhóm"
+	classifier LineClassifier // nil: không nhận bản đọc Gemini Nano (POST /receipts/read-text)
+	drafts     DraftCache
+	quota      Quota
+	fx         FXRates
+	store      Store
+	log        *slog.Logger
+	now        func() time.Time
 
 	dailyLimit   int
 	maxPages     int
@@ -166,6 +167,7 @@ func (s *Service) Read(ctx context.Context, p authz.Principal, receiptID, lang s
 
 	s.autoGroups(ctx, pages)
 	d := s.merge(receiptID, pages)
+	d.ReadBy = ReadByCloud
 	if len(d.Lines) == 0 {
 		err := apperr.New(apperr.CodeNoItems, "No items found. Take a clearer photo.")
 		logRead("merge", err, "ai_calls", aiCalls)
