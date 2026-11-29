@@ -254,6 +254,9 @@ func (s *Service) classifyPages(ctx context.Context, pages []TextPage, lang stri
 		if err == nil || !errorsIsTransient(err) {
 			break
 		}
+		if dl, ok := ctx.Deadline(); ok && time.Until(dl) < s.retryBudget {
+			break // không đủ thời gian cho lần thử lại: trả lỗi để app gửi ảnh lên Cloud
+		}
 	}
 	switch {
 	case err == nil && len(classes) != len(all):
