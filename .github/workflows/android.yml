@@ -101,7 +101,12 @@ jobs:
         run: |
           mv app-debug.apk "mimi-food-${TAG}.apk"
           sha256sum "mimi-food-${TAG}.apk" > "mimi-food-${TAG}.apk.sha256"
-          gh release create "$TAG" "mimi-food-${TAG}.apk" "mimi-food-${TAG}.apk.sha256" \
-            --repo "$GITHUB_REPOSITORY" --title "Mimi AI Android ${TAG#android-}" \
-            --notes "APK for #BuildHybridAI judges. Install: see docs/buildhybridai/android-setup.md (section 'For judges')."
+          # Bản phát hành có thể đã có sẵn (tạo tag bằng nút "Publish release" trên GitHub): khi đó chỉ đính APK vào.
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" "mimi-food-${TAG}.apk" "mimi-food-${TAG}.apk.sha256" --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$TAG" "mimi-food-${TAG}.apk" "mimi-food-${TAG}.apk.sha256" \
+              --repo "$GITHUB_REPOSITORY" --title "Mimi AI Android ${TAG#android-}" \
+              --notes "APK for #BuildHybridAI judges. Install: see docs/buildhybridai/android-setup.md (section 'For judges')."
+          fi
 
