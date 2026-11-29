@@ -13,6 +13,9 @@ import app.mimi.food.ai.Attempt
 import app.mimi.food.ai.HybridFoodEngine
 import app.mimi.food.ai.OnDeviceModel
 import app.mimi.food.ai.Prompts
+import app.mimi.food.ai.ReceiptBridgeResult
+import app.mimi.food.ai.ReceiptReader
+import app.mimi.food.ai.ReceiptText
 import app.mimi.food.ai.WebContract
 import app.mimi.food.data.Device
 import app.mimi.food.data.EventLog
@@ -34,12 +37,14 @@ import java.time.Instant
  *   window.mimiNativeAI.run(task, payloadJson): Promise<string StepResult JSON>
  * Web gọi qua shim JS (SHIM) → MimiAndroid.run(id, task, payload) → coroutine → __mimiNativeResolve(id, ok, json).
  *
- * Tác vụ: "image-analysis" (ảnh → FoodResult → MealAnalysis), "ingredient-normalization" (chữ).
+ * Tác vụ: "image-analysis" (ảnh → FoodResult → MealAnalysis), "ingredient-normalization" (chữ),
+ * "receipt-read" (một ảnh bill → các dòng chữ cho POST /receipts/read-text, xem frontend/src/hybrid/receiptNano.ts).
  * Nơi chạy (execution local/cloud) lấy từ response.inferenceSource của Firebase AI Logic.
  */
 class NativeBridge(private val ctx: Context, private val web: WebView, private val allowed: Set<String>) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val engine = HybridFoodEngine { Device.isOnline(ctx) }
+    private val receipts = ReceiptReader { Device.isOnline(ctx) }
     private val log = EventLog(ctx)
     private val json = Json { encodeDefaults = true; explicitNulls = false }
 
@@ -56,6 +61,7 @@ class NativeBridge(private val ctx: Context, private val web: WebView, private v
                 true to when (task) {
                     "image-analysis" -> analyze(payload)
                     "ingredient-normalization" -> normalize(payload)
+                    "receipt-read" -> readReceipt(payload)
                     else -> error("Unknown task: $task")
                 }
             } catch (e: Exception) {
@@ -174,7 +180,29 @@ class NativeBridge(private val ctx: Context, private val web: WebView, private v
         )
     }
 
+    /** Một ảnh bill → một trang chữ. Lỗi thì web gửi ảnh lên server đọc như cũ. */
+    private suspend fun readReceipt(payload: String): String {
+        val data = Json.parseToJsonElement(payload).jsonObject["data"]?.jsonPrimitive?.content ?: error("No image data")
+        // Giới hạn trước khi giải mã: ảnh web gửi sang đã thu về 1536 px (khoảng vài trăm KB).
+        if (data.length > MAX_RECEIPT_BASE64) error("Image too large")
+        val bitmap = Images.fromBytes(Base64.decode(data, Base64.DEFAULT), Images.RECEIPT_MAX_SIDE)
+            ?: error("This file is not a supported image.")
+        val scanId = java.util.UUID.randomUUID().toString()
+        val read = try {
+            receipts.read(bitmap, AiSettings.mode)
+        } catch (e: AnalysisFailed) {
+            e.attempts.forEach { log.attempt(scanId, it, ReceiptText.PROMPT_VERSION) }
+            throw e
+        } finally {
+            bitmap.recycle()
+        }
+        read.attempts.forEach { log.attempt(scanId, it, ReceiptText.PROMPT_VERSION) }
+        return json.encodeToString(ReceiptBridgeResult.serializer(), ReceiptBridgeResult(read.page, read.source.name))
+    }
+
     companion object {
+        private const val MAX_RECEIPT_BASE64 = 8 * 1024 * 1024
+
         /** Cài trước khi trang chạy; nếu MimiAndroid chưa có thì không cài (trình duyệt thường). */
         const val SHIM = """
 (function(){

@@ -6,8 +6,9 @@
  *   qua SDK. Trình duyệt khác: Cloud qua SDK. Kết quả là các dòng chữ (tên in trên bill, số lượng, đơn vị, tiền).
  * - App gửi CHỮ lên POST /receipts/read-text; server nhờ Cloud xếp nhóm bằng chữ (~860 nhóm quá dài cho Nano)
  *   rồi chạy đúng các bước cũ (ghép trang, kiểm tra, quy đổi tiền). Màn sửa và lưu không đổi.
- * - Dự phòng cuối: SDK lỗi (App Check, mạng, JSON hỏng), server từ chối, bill quá 3 ảnh, app Android:
- *   gửi ảnh lên POST /receipts/read như trước.
+ * - App Android: cùng cách qua Firebase AI Logic Android (cầu nối native, Nano trên AICore, không được thì Cloud).
+ * - Dự phòng cuối: SDK lỗi (App Check, mạng, JSON hỏng), server từ chối, bill quá 3 ảnh, APK cũ chưa có tác vụ
+ *   đọc bill, trình duyệt trên Android: gửi ảnh lên POST /receipts/read như trước.
  *
  * Bật bằng VITE_RECEIPT_NANO=1 lúc build (deploy: RECEIPT_NANO=1). Tắt thì app đi luồng cũ như hiện nay.
  * Nhãn "Đọc trên máy" / "Đọc bằng Cloud" lấy từ response.inferenceSource của SDK, không tự đoán.

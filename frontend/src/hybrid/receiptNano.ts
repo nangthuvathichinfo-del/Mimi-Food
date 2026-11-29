@@ -2,7 +2,8 @@
  * Bước đọc ảnh của quét hóa đơn hybrid, chạy bằng Firebase AI Logic hybrid inference (xem receiptHybrid.ts),
  * giống quét món ăn: Google Chrome desktop dùng PREFER_ON_DEVICE (Nano trên máy, SDK tự chuyển Gemini Cloud
  * khi Nano không chạy được); trình duyệt khác dùng ONLY_IN_CLOUD qua SDK. Nano đọc ra kết quả không dùng
- * được thì hỏi lại Cloud (cùng SDK). Tách file riêng để chỉ tải Firebase AI Logic khi công tắc bật.
+ * được thì hỏi lại Cloud (cùng SDK). App Android: cùng cách, qua Firebase AI Logic Android (cầu nối native).
+ * Tách file riêng để chỉ tải Firebase AI Logic khi công tắc bật.
  */
 import type { GenerativeModel } from "firebase/ai";
 import { recordOnDevice } from "../food/device";
@@ -97,13 +98,18 @@ function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
   });
 }
 
+/** Cầu nối của app Android (android/.../web/NativeBridge.kt). Có thì đọc bill bằng Firebase AI Logic Android. */
+type NativeAI = { run(task: string, payload: string): Promise<string> };
+const nativeAI = (): NativeAI | undefined => (globalThis as { mimiNativeAI?: NativeAI }).mimiNativeAI;
+
 /**
- * Có dùng SDK đọc ảnh không. Không: bill quá 3 ảnh, mất mạng (bước xếp nhóm cần Cloud), hoặc app Android
- * (WebView chưa qua App Check của AI Logic; app Android vẫn gửi ảnh lên server như trước).
+ * Có đọc ảnh trên thiết bị không (SDK web, hoặc app Android qua cầu nối). Không: bill quá 3 ảnh, mất mạng
+ * (bước xếp nhóm cần Cloud), hoặc trình duyệt trên Android không có cầu nối (gửi ảnh lên server như trước).
  */
 export function sdkWorthTrying(photoCount: number): boolean {
   if (photoCount > NANO_MAX_PHOTOS) return false;
   if (typeof navigator === "undefined" || !navigator.onLine) return false;
+  if (nativeAI()) return true;
   return !/Android/i.test(navigator.userAgent);
 }
 
@@ -125,13 +131,27 @@ async function readPage(img: Blob): Promise<{ page: TextPage; r: HybridResult }>
   }
 }
 
+/**
+ * App Android: Firebase AI Logic Android đọc ảnh (PREFER_ON_DEVICE → Gemini Nano trên AICore, không được thì
+ * Cloud), cùng prompt và schema. Trả về một trang + nơi chạy thật theo SDK. APK cũ chưa có tác vụ này thì
+ * cầu nối báo lỗi và app gửi ảnh lên server như trước.
+ */
+async function readPageNative(bridge: NativeAI, img: Blob): Promise<{ page: TextPage; source: string }> {
+  const part = (await imagePart(img, 1536)) as { inlineData: { data: string } };
+  const out = JSON.parse(await bridge.run("receipt-read", JSON.stringify({ mimeType: "image/jpeg", data: part.inlineData.data })));
+  return { page: parseNanoPage({ readable: true, ...(out?.page ?? {}) }), source: String(out?.source ?? "") };
+}
+
 /** Đọc mọi ảnh bằng SDK. Nhãn "trên máy" chỉ khi MỌI ảnh do Nano đọc (theo inferenceSource của SDK). */
 export async function readWithSdk(images: Blob[]): Promise<SdkRead> {
   const pages: TextPage[] = [];
   let allOnDevice = true;
+  const bridge = nativeAI();
   for (const img of images) {
-    const { page, r } = await readPage(img);
-    if (r.source !== "ON_DEVICE") allOnDevice = false;
+    const { page, source } = bridge
+      ? await withTimeout(readPageNative(bridge, img), 2 * PAGE_TIMEOUT_MS)
+      : await readPage(img).then(({ page, r }) => ({ page, source: r.source as string }));
+    if (source !== "ON_DEVICE") allOnDevice = false;
     pages.push(page);
   }
   return { pages, readBy: allOnDevice ? "on_device" : "cloud" };
