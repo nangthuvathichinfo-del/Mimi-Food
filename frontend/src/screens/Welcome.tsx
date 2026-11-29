@@ -17,6 +17,7 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 export function Welcome() {
   const auth = useAuth();
   const [phase, setPhase] = useState<Phase>({ kind: "form" });
+  const [judge, setJudge] = useState(false);
   const [email, setEmail] = useState("");
   const [name, setName] = useState("");
   const [emailError, setEmailError] = useState<string | null>(null);
@@ -73,7 +74,9 @@ export function Welcome() {
           </h1>
         </div>
 
-        {phase.kind === "sent" ? (
+        {judge ? (
+          <JudgeSignIn onBack={() => setJudge(false)} />
+        ) : phase.kind === "sent" ? (
           <section className="sent" aria-live="polite">
             <h2>{t.welcome.sentTitle}</h2>
             <p>
@@ -157,6 +160,9 @@ export function Welcome() {
                   <GoogleG />
                   {t.welcome.google}
                 </button>
+                <button className="welcome__judge" type="button" onClick={() => setJudge(true)}>
+                  {t.welcome.judgeLink}
+                </button>
               </>
             )}
           </form>
@@ -171,6 +177,62 @@ export function Welcome() {
         </footer>
       </div>
     </main>
+  );
+}
+
+/**
+ * Tài khoản dùng thử dùng chung cho giám khảo (#BuildHybridAI). Chỉ đăng nhập, không có đăng ký hay
+ * đổi mật khẩu ở đây; tài khoản được tạo tay trong Firebase console. Sai nhiều lần thì Firebase tự chặn.
+ */
+function JudgeSignIn({ onBack }: { onBack: () => void }) {
+  const auth = useAuth();
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const ids = { email: useId(), password: useId() };
+
+  async function onSubmit(e: FormEvent) {
+    e.preventDefault();
+    if (busy) return;
+    if (!EMAIL_RE.test(email.trim()) || !password) {
+      setError(t.welcome.judgeWrong);
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      const r = await auth.signInPassword(email.trim(), password);
+      if (r === "wrong") setError(t.welcome.judgeWrong);
+      if (r === "limited") setError(t.welcome.judgeLimited);
+    } catch {
+      setError(t.welcome.judgeFailed);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form className="welcome__card" onSubmit={onSubmit} noValidate>
+      <h2 className="welcome__judge-title">{t.welcome.judgeTitle}</h2>
+      <p className="hint">{t.welcome.judgeHint}</p>
+      {error && <p className="error" role="alert">{error}</p>}
+      <div className="field">
+        <label htmlFor={ids.email}>{t.welcome.email}</label>
+        <input id={ids.email} className="input" name="username" type="email" inputMode="email" autoComplete="username"
+          autoCapitalize="off" autoCorrect="off" spellCheck={false} required value={email}
+          onChange={(e) => setEmail(e.target.value)} />
+      </div>
+      <div className="field">
+        <label htmlFor={ids.password}>{t.welcome.password}</label>
+        <input id={ids.password} className="input" name="password" type="password" autoComplete="current-password"
+          required value={password} onChange={(e) => setPassword(e.target.value)} />
+      </div>
+      <button className="btn btn--primary btn--block btn--lg" type="submit" aria-disabled={busy || undefined}>
+        {busy ? t.welcome.sending : t.welcome.judgeSubmit}
+      </button>
+      <button className="btn btn--quiet btn--block" type="button" onClick={onBack}>{t.welcome.judgeBack}</button>
+    </form>
   );
 }
 

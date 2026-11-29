@@ -66,3 +66,27 @@ func TestDeleteMeNeedsRecentSignIn(t *testing.T) {
 		t.Fatalf("fresh: %d %v", rec.Code, acc.deleted)
 	}
 }
+
+// Tài khoản dùng thử chung (PROTECTED_UIDS) không xóa được, kể cả vừa đăng nhập.
+func TestDeleteMeProtectedAccount(t *testing.T) {
+	acc := &fakeAccounts{}
+	s, err := New(Deps{
+		Log:        slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Tokens:     fakeTokens{"fresh": "u1"},
+		AppCheck:   fakeAppCheck{},
+		Principals: fakePrincipals{"u1": {UID: "u1", Role: authz.RoleOwner}},
+		Profiles:   fakeProfiles{}, Receipts: &fakeReceipts{}, Items: fakeItems{}, Ready: fakeReady{},
+		Home: fakeHome{}, Spending: spending.New(fakeSpendingStore{}), Settings: user.NewSettingsService(fakeSettingsStore{}, nil),
+		Plan:     plan.New(&fakePlanStore{lines: map[string]plan.Line{}}, fakePlanItems{}, nil),
+		Notes:    fakeNotes{},
+		Accounts: acc,
+		SignIn:   fakeSignIn{"fresh": time.Now()},
+	}, WithProtectedAccounts(" u1", ""))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec, body := do(s.Handler(), "DELETE", "/api/me", "fresh", "")
+	if rec.Code != http.StatusForbidden || body["code"] != "forbidden" || len(acc.deleted) != 0 {
+		t.Fatalf("%d %v %v", rec.Code, body, acc.deleted)
+	}
+}

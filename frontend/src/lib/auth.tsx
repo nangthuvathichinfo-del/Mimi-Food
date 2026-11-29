@@ -8,6 +8,7 @@ import {
   reauthenticateWithRedirect,
   reauthenticateWithCredential,
   signInWithCredential,
+  signInWithEmailAndPassword,
   getRedirectResult,
   EmailAuthProvider,
   GoogleAuthProvider,
@@ -30,6 +31,11 @@ type AuthCtx = {
   /** Trả về "need_email" khi link được mở ở máy khác (không có email lưu sẵn). */
   completeLinkIfPresent: (emailOverride?: string) => Promise<"none" | "ok" | "need_email" | "expired">;
   signInGoogle: () => Promise<void>;
+  /**
+   * Tài khoản dùng thử cho giám khảo cuộc thi (Firebase Email/Password, tạo tay trong console).
+   * Trả "wrong" khi sai email/mật khẩu, "limited" khi Firebase tạm chặn vì thử sai nhiều lần.
+   */
+  signInPassword: (email: string, password: string) => Promise<"ok" | "wrong" | "limited">;
   signOut: () => Promise<void>;
   idToken: () => Promise<string | null>;
   pendingDisplayName: () => string | null;
@@ -140,6 +146,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         // Redirect thay cho popup: popup hay bị chặn trong PWA iOS.
         // Cần authDomain = tên miền của app trên Firebase Hosting.
         await signInWithRedirect(firebase()!.auth, new GoogleAuthProvider());
+      },
+
+      async signInPassword(email, password) {
+        if (!live) {
+          const s = { uid: "mock-judge", email };
+          localStorage.setItem(MOCK_KEY, JSON.stringify(s));
+          setSession(s);
+          return "ok";
+        }
+        try {
+          await signInWithEmailAndPassword(firebase()!.auth, email, password);
+          return "ok";
+        } catch (e: unknown) {
+          const code = (e as { code?: string }).code ?? "";
+          if (code === "auth/too-many-requests") return "limited";
+          if (code === "auth/invalid-credential" || code === "auth/wrong-password" || code === "auth/user-not-found" || code === "auth/invalid-email") return "wrong";
+          throw e;
+        }
       },
 
       async signOut() {

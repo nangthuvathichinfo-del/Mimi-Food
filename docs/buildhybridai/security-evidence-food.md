@@ -69,3 +69,18 @@ bằng budget alert + xóa token sau 16/12); (c) để Cloud trên APK chỉ cho
 - Backend không đổi: vẫn xác thực Firebase ID token và kiểm quyền từng resource (test IDOR ở trên vẫn áp dụng).
 - Đăng nhập lại cho thao tác nhạy cảm (xóa tài khoản) dùng `reauthenticateWithCredential` với token mới, nên `auth_time` vẫn mới.
 
+
+## Tài khoản dùng thử chung cho giám khảo (27/11)
+
+- Người dùng chọn tạo **một tài khoản chung** cho giám khảo (thay vì để giám khảo tự đăng nhập Google).
+  Cách làm: bật provider **Email/Password** trong Firebase Auth (mimi-food-devpost), tạo tay một user trong
+  console. Màn chào có link nhỏ "Judge / tester sign-in" → form email + mật khẩu (`signInWithEmailAndPassword`).
+- Quyền tối thiểu: đây là một user thường, role owner của chính dữ liệu của nó; không có quyền admin, không đọc
+  được dữ liệu người khác (backend vẫn kiểm quyền từng resource, test IDOR ở trên vẫn áp dụng).
+- Không xóa được tài khoản chung: backend đọc `PROTECTED_UIDS` (uid, không phải bí mật) và `DELETE /me` trả 403
+  `forbidden` cho các uid đó — `TestDeleteMeProtectedAccount`.
+- Thanh toán trên mimi-food-devpost là giả (`PAYPAL_MODE=fake`); chi phí AI chặn bằng App Check + rate limit
+  theo người + budget alert. Tài khoản chung dùng chung một hạn mức theo uid.
+- Mật khẩu chỉ nằm trong ô "Testing instructions" của Devpost (giám khảo xem), không ở repo. Brute force: Firebase
+  tự chặn (`auth/too-many-requests`).
+- Sau 16/12: xóa user này trong console (hoặc đổi mật khẩu) và tắt provider Email/Password nếu không dùng nữa.

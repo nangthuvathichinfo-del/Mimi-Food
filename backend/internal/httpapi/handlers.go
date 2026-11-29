@@ -391,6 +391,10 @@ const reauthWindow = 5 * time.Minute
 func (s *Server) deleteMe(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	p := principalFrom(ctx)
+	if s.protected[p.UID] {
+		s.writeError(w, r, apperr.New(apperr.CodeForbidden, "This shared demo account can't be deleted."))
+		return
+	}
 	raw, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 	uid, at, err := s.signIn.SignedInAt(ctx, raw)
 	if err != nil || uid != p.UID {
