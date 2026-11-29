@@ -38,7 +38,7 @@ export const en = {
   },
 
   welcome: {
-    title: "Mimi Food",
+    title: "Mimi AI",
     subtitle: "Eat smarter with AI",
     email: "Email",
     emailPlaceholder: "name@example.com",

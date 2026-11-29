@@ -5,6 +5,16 @@ Mới nhất ở trên cùng.
 
 ---
 
+## 2026-11-29 · Đổi tên app thành Mimi AI
+
+- Nhánh `claude/project-thread-qs3cge`. Tên người dùng thấy đổi từ "Mimi Food" thành "Mimi AI": đầu Trang chủ, logo,
+  màn đăng nhập (vi/en), tiêu đề tab trình duyệt, tên PWA (manifest), dòng phiên bản cuối Trang chủ, nhãn app Android (APK 2.3-hybrid-0.5),
+  tiêu đề trang Gate 1, tên bản phát hành APK.
+- Tên tính năng bản tiếng Anh: "Mimi Scan Food", "Mimi Scan Receipt" (màn chọn), tiêu đề màn quét "Mimi Scan Food",
+  màn kết quả "Mimi Scan Food Result". Màn chọn vẫn là "Mimi AI Scan". Bản tiếng Việt giữ "Quét món ăn", "Quét hóa đơn".
+- Không đổi: repo, package `app.mimi.food`, project id `mimi-food-devpost`, URL, chú thích trong code.
+- Kiểm tra: `npm run build` qua, manifest và `<title>` ra "Mimi AI".
+
 ## 2026-11-29 · Quét hóa đơn hybrid: Gemini Nano đọc ảnh bill trên máy (Mimi Food)
 
 Nhánh `claude/project-thread-7bf3go`. Chị chốt: Nano chỉ thay bước đọc ảnh ra chữ, mọi bước sau giữ quy trình cũ ở server. Tắt mặc định; bật bằng `RECEIPT_NANO=1` khi deploy (chỉ mimi-food-devpost).

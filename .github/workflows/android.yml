@@ -102,6 +102,6 @@ jobs:
           mv app-debug.apk "mimi-food-${TAG}.apk"
           sha256sum "mimi-food-${TAG}.apk" > "mimi-food-${TAG}.apk.sha256"
           gh release create "$TAG" "mimi-food-${TAG}.apk" "mimi-food-${TAG}.apk.sha256" \
-            --repo "$GITHUB_REPOSITORY" --title "Mimi Food Android ${TAG#android-}" \
+            --repo "$GITHUB_REPOSITORY" --title "Mimi AI Android ${TAG#android-}" \
             --notes "APK for #BuildHybridAI judges. Install: see docs/buildhybridai/android-setup.md (section 'For judges')."
 

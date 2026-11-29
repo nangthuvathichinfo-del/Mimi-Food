@@ -36,7 +36,7 @@ export function Home({ entering = false }: { entering?: boolean }) {
         <header className="h15__top">
           <span />
           <h1 className="h15__brand">
-            <span>Mimi Food</span>
+            <span>Mimi AI</span>
             <svg width="16" height="16" viewBox="0 0 24 24" fill="#FF8A3D" aria-hidden="true">
               <path d="M12 2l2.2 6.3L21 10l-6.8 1.7L12 18l-2.2-6.3L3 10l6.8-1.7z" />
             </svg>
@@ -157,6 +157,6 @@ function buildLabel(): string {
   } catch {
     /* không phải app Android */
   }
-  return `Mimi Food 2.3 · web ${web}${app}`;
+  return `Mimi AI 2.3 · web ${web}${app}`;
 }
 
