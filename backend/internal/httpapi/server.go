@@ -227,9 +227,10 @@ type Server struct {
 	ready        ReadinessChecker
 	metrics      Metrics
 	limiter      *windowLimiter
-	lookups      *windowLimiter // tra USDA (GET): giữ quota khóa USDA dùng chung, không để một người dùng hết
-	shared       SharedLimiter  // nil: chỉ đếm tại instance này
-	idem         idem.Store     // nil: không giữ kết quả theo Idempotency-Key
+	protected    map[string]bool // uid không cho xóa qua DELETE /me (tài khoản dùng thử chung)
+	lookups      *windowLimiter  // tra USDA (GET): giữ quota khóa USDA dùng chung, không để một người dùng hết
+	shared       SharedLimiter   // nil: chỉ đếm tại instance này
+	idem         idem.Store      // nil: không giữ kết quả theo Idempotency-Key
 
 	readTimeout    time.Duration
 	defaultTimeout time.Duration
@@ -239,6 +240,21 @@ type Option func(*Server)
 
 // WithTimeouts đặt ngân sách thời gian: readTimeout cho POST /receipts/read (dưới
 // 60 s của Hosting rewrite), defaultTimeout cho mọi route khác.
+// WithProtectedAccounts: các uid không xóa được qua DELETE /me, ví dụ tài khoản dùng thử chung
+// của giám khảo (nhiều người cùng đăng nhập, một người xóa thì những người sau mất quyền vào).
+func WithProtectedAccounts(uids ...string) Option {
+	return func(s *Server) {
+		for _, u := range uids {
+			if u = strings.TrimSpace(u); u != "" {
+				if s.protected == nil {
+					s.protected = map[string]bool{}
+				}
+				s.protected[u] = true
+			}
+		}
+	}
+}
+
 func WithTimeouts(read, def time.Duration) Option {
 	return func(s *Server) { s.readTimeout, s.defaultTimeout = read, def }
 }
