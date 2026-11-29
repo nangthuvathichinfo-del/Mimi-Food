@@ -132,7 +132,7 @@ class HybridFoodEngine(
     }
 }
 
-private fun AiMode.toSdk(): InferenceMode = when (this) {
+internal fun AiMode.toSdk(): InferenceMode = when (this) {
     AiMode.PREFER_ON_DEVICE -> InferenceMode.PREFER_ON_DEVICE
     AiMode.ONLY_ON_DEVICE -> InferenceMode.ONLY_ON_DEVICE
     AiMode.ONLY_IN_CLOUD -> InferenceMode.ONLY_IN_CLOUD

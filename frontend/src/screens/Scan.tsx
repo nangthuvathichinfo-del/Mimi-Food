@@ -615,6 +615,7 @@ function Confirm({ draft, onDone, onNext, onContinue }: {
         </div>
         {RECEIPT_NANO_ENABLED && draft.read_by && <p className="check">{draft.read_by === "on_device" ? t.confirm.readOnDevice : t.confirm.readInCloud}</p>}
         {draft.unreadable_pages > 0 && <p className="check warn">{t.confirm.unreadablePages(draft.unreadable_pages)}</p>}
+        {(draft.cut_pages ?? 0) > 0 && <p className="check warn">{t.confirm.cutPages(draft.cut_pages!)}</p>}
         <ReceiptLines lines={lines} currency={draft.currency} badLine={badLine} onChange={change} extra={planLine} />
         <p className={`check ${matches ? "ok" : "warn"}`}>
           {!draft.total_printed

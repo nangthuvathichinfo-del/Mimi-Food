@@ -176,6 +176,7 @@ export const vi: Messages = {
     noPriceNote: "chưa rõ giá, không tính vào tổng",
     noPriceCount: (n: number) => `${n} món chưa rõ giá, không tính vào tổng`,
     unreadablePages: (n: number) => `${n} ảnh chưa đọc được. Chụp lại nếu thiếu món.`,
+    cutPages: (n: number) => `Bill dài hơn giới hạn đọc trên máy: ${n} ảnh chỉ đọc được phần đầu, các dòng phía sau chưa có. Chụp phần còn lại thành ảnh riêng rồi quét thêm.`,
     readOnDevice: "Đọc trên máy (Gemini Nano)",
     readInCloud: "Đọc bằng Gemini Cloud",
     noStore: "Chưa đọc được tên cửa hàng",

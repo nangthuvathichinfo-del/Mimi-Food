@@ -197,6 +197,7 @@ export const en = {
     noPriceNote: "price unknown, not counted in the total",
     noPriceCount: (n: number) => `${plural(n, "item", "items")} with unknown price, not counted in the total`,
     unreadablePages: (n: number) => `${plural(n, "photo", "photos")} couldn't be read. Retake if items are missing.`,
+    cutPages: (n: number) => `This receipt is longer than the on-device reading limit: ${plural(n, "photo", "photos")} could only be read in part, so the last lines are missing. Photograph the rest separately and scan it too.`,
     readOnDevice: "Read on this device (Gemini Nano)",
     readInCloud: "Read with Gemini Cloud",
     noStore: "Store name not found",
