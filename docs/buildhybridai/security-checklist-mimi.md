@@ -1,115 +1,139 @@
-# Security & Production Checklist cho Vibe Coding — Áp dụng cho Mimi
+# Security & Production Checklist for vibe coding — applied to Mimi
 
-**Ngày tổng hợp:** 23/11/2026 · **Cập nhật:** 25/11/2026 (trạng thái Mimi Food + quy trình)  
-**Mục tiêu:** Chuyển bộ infographic “10 security holes AI leaves in vibe-coded apps” thành nguyên tắc kiểm tra trước khi ứng dụng có người dùng thật. Phần bổ sung dành cho các ứng dụng sử dụng AI, dữ liệu cá nhân và thanh toán như Mimi.
+**Compiled:** 2026-11-23 · **Updated:** 2026-11-25 (Mimi Food status + process)
+**Goal:** turn the infographic "10 security holes AI leaves in vibe-coded apps" into checks to pass before the app has
+real users, plus additions for apps that use AI, personal data and payments, like Mimi.
 
-> **Nguyên tắc cốt lõi:** AI có thể viết code, nhưng không được quyết định *trust boundary* thay con người. Cần xác định ai được phép làm gì, dữ liệu nào được tin, secret nằm ở đâu, tiền được phép di chuyển lúc nào và hệ thống xử lý ra sao khi request bị giả mạo hoặc lặp lại.
+> **Core principle:** AI can write code, but it does not decide the *trust boundary* for us. We must define who may do
+> what, which data is trusted, where secrets live, when money may move, and how the system behaves when a request is
+> forged or replayed.
 
-## 1. Mười lỗ hổng từ infographic — bản chuẩn hóa
+## 1. The ten holes from the infographic — normalized
 
-| # | Lỗ hổng | Nguyên tắc / biện pháp triển khai |
+| # | Hole | Principle / control |
 |---|---|---|
-| 1 | API keys trong frontend | Không đưa **secret** xuống client; lưu ở backend, env được quản lý an toàn hoặc Secret Manager. Phân biệt secret với public client ID vốn được phép hiển thị. |
-| 2 | Bảng dữ liệu mở cho mọi người | **Deny by default**. Supabase cần RLS và policy cho từng thao tác; Firestore cần Security Rules hoặc chỉ cho truy cập thông qua API có kiểm quyền. |
-| 3 | Đổi ID để xem dữ liệu người khác | Chống **IDOR/BOLA**: backend xác thực người gọi và kiểm quyền đối với **từng resource**, không tin ID gửi từ URL/request. |
-| 4 | `/admin` có thể bị truy cập | Không dựa vào việc giấu đường dẫn/nút bấm. Kiểm tra role và quyền thực hiện thao tác ở backend. |
-| 5 | Không giới hạn đăng nhập | Rate limit, backoff, phòng chống credential stuffing; dùng CAPTCHA hoặc cơ chế thử thách khi có dấu hiệu bất thường. |
-| 6 | Link reset mật khẩu không hết hạn | Token có thời hạn ngắn, sử dụng một lần, hết hiệu lực sau khi đặt lại mật khẩu; không lưu token dạng plaintext. |
-| 7 | Cho phép tải lên mọi loại file | Allowlist định dạng, giới hạn dung lượng, kiểm MIME và magic bytes, đổi tên, ngăn file được thực thi; rà soát thêm xử lý file độc hại khi phù hợp. |
-| 8 | Email và token nằm trong logs | Redact token, cookie, Authorization header, secret và thông tin cá nhân không cần thiết; kiểm cả error reporting và traces. |
-| 9 | Không có bản sao lưu | Backup tự động, retention/mã hóa/phân quyền phù hợp và **thử khôi phục** định kỳ. **Lưu ý dịch:** “No backups” là “Không có bản sao lưu”, không phải “Không có hạn chế về số lượng sao lưu”. |
-| 10 | Không giới hạn tiền sử dụng AI API | Cấu hình budget/quota của nhà cung cấp nơi được hỗ trợ; bổ sung hạn mức từng user, rate limit, giới hạn token/request, monitoring và cảnh báo. Budget alert không nhất thiết là hard spending cap. |
+| 1 | API keys in the frontend | Never ship a **secret** to the client; keep it in the backend, a managed env or Secret Manager. Distinguish secrets from public client IDs that may be visible. |
+| 2 | Tables open to everyone | **Deny by default.** Supabase needs RLS and per-operation policies; Firestore needs Security Rules or access only through an API that checks permissions. |
+| 3 | Change an ID to see someone else's data | Prevent **IDOR/BOLA**: the backend authenticates the caller and checks permission for **each resource**, never trusting IDs from the URL/request. |
+| 4 | `/admin` is reachable | Do not rely on hidden paths/buttons. Check roles and permissions for the action in the backend. |
+| 5 | No login limits | Rate limiting, backoff, credential-stuffing protection; CAPTCHA or a challenge when something looks abnormal. |
+| 6 | Password reset links never expire | Short-lived, single-use tokens, invalid after the reset; never stored in plaintext. |
+| 7 | Any file type can be uploaded | Allowlist formats, limit size, check MIME and magic bytes, rename, prevent execution; review malicious-file handling where relevant. |
+| 8 | Emails and tokens in logs | Redact tokens, cookies, Authorization headers, secrets and unnecessary personal data; check error reporting and traces too. |
+| 9 | No backups | Automated backups with suitable retention/encryption/permissions, and **test restores** regularly. |
+| 10 | No limit on AI API spend | Provider budget/quota where supported; plus per-user limits, rate limits, token/request caps, monitoring and alerts. A budget alert is not necessarily a hard spending cap. |
 
-## 2. Mười lỗ hổng nên bổ sung cho app AI + thanh toán
+## 2. Ten more holes for AI + payment apps
 
-| # | Rủi ro | Yêu cầu kiểm soát |
+| # | Risk | Control |
 |---|---|---|
-| 11 | Webhook bị giả mạo | Xác thực chữ ký webhook, loại event, nguồn và trạng thái; xử lý retry an toàn. |
-| 12 | Tin số tiền từ frontend | Backend tự truy xuất dữ liệu giỏ hàng và tính/kiểm amount, currency, tax, discount trước khi tạo/capture payment. |
-| 13 | Thanh toán/hoàn tiền trùng | Idempotency key; lưu trạng thái giao dịch; xử lý retry, timeout và race condition. |
-| 14 | Broken authorization ở API | Kiểm quyền ở tất cả endpoint, theo user/household/resource/action; không chỉ đường dẫn admin. |
-| 15 | Prompt injection | Xem email, web, tài liệu, receipt và nội dung từ tool là dữ liệu không đáng tin; không để nội dung đó tự cấp quyền thực hiện action. |
-| 16 | AI tool permissions quá rộng | Cấp quyền tối thiểu cho agent/tool; tách đọc và ghi; thanh toán và hoàn tiền cần user approval. |
-| 17 | CORS cấu hình quá rộng | Chỉ cho origin hợp lệ; đặc biệt kiểm soát khi gửi credentials và cấu hình cookies/CSRF liên quan. |
-| 18 | XSS / HTML injection | Escape/sanitize theo ngữ cảnh; không đưa nội dung người dùng hoặc AI-generated vào HTML tin cậy bằng cách render thẳng. |
-| 19 | Dependency / supply-chain | Kiểm tra tên package, nguồn, version, lockfile, vulnerability; đề phòng package giả do AI đề xuất. |
-| 20 | Thiếu monitoring và audit trail | Theo dõi lỗi, thanh toán, thao tác nhạy cảm và agent actions; ghi ai làm gì và lúc nào, nhưng không ghi secret. |
+| 11 | Forged webhooks | Verify the webhook signature, event type, source and state; handle retries safely. |
+| 12 | Trusting amounts from the frontend | The backend fetches the cart itself and computes/checks amount, currency, tax and discount before creating/capturing a payment. |
+| 13 | Duplicate payments/refunds | Idempotency keys; stored transaction state; handle retries, timeouts and race conditions. |
+| 14 | Broken authorization in the API | Check permissions on every endpoint, per user/household/resource/action; not only admin paths. |
+| 15 | Prompt injection | Treat email, web pages, documents, receipts and tool output as untrusted data; that content must never grant itself permission to act. |
+| 16 | AI tool permissions too broad | Least privilege for agents/tools; separate read and write; payments and refunds need user approval. |
+| 17 | CORS too broad | Only valid origins; especially with credentials, and with the related cookie/CSRF settings. |
+| 18 | XSS / HTML injection | Context-aware escaping/sanitizing; never render user or AI-generated content directly as trusted HTML. |
+| 19 | Dependency / supply chain | Check package names, sources, versions, lockfiles and vulnerabilities; watch for fake packages suggested by AI. |
+| 20 | No monitoring or audit trail | Monitor errors, payments, sensitive operations and agent actions; record who did what and when, without secrets. |
 
-## 3. Áp dụng ưu tiên cho Mimi
+## 3. Priorities for Mimi
 
-### P0 — Chặn trước khi có người dùng thật
+### P0 — Must pass before real users
 
-> Trạng thái cho **Mimi Food** (project `mimi-food-devpost`), cập nhật 25/11/2026 sau PR #5, #6 (đã merge) và #8. Bằng chứng chi tiết: `security-evidence-food.md`.
+> Status for **Mimi Food / Mimi AI** (project `mimi-food-devpost`), updated 2026-11-25 after PRs #5, #6 (merged) and #8.
+> Detailed evidence: `security-evidence-food.md`.
 
-- [x] **Secrets:** bundle frontend, repo và log không chứa khóa bí mật. Khóa USDA ở Secret Manager, gọi từ backend. CI có job `secrets` quét mỗi PR. PayPal/Braintree đang ở chế độ fake. *(Firebase web API key là khóa công khai theo thiết kế, được App Check bảo vệ.)*
-- [x] **Phân quyền:** mọi route lấy danh tính từ token; dữ liệu nằm dưới `users/{uid}`. Test `TestFoodDevicesScopedToCaller`, `TestCheckoutGuards`, `TestCan`.
-- [x] **Bảo vệ dữ liệu:** Firestore rules `allow read, write: if false`; client chỉ đi qua API.
-- [x] **Logs:** không ghi token/Authorization; lỗi USDA không lộ URL; ảnh món ăn không lên server. Log Android tự xóa sau 30 ngày (PR #7).
-- [x] **Chi phí AI:** App Check Enforced; `maxOutputTokens` 2048; ảnh ≤ 1024 px; USDA 120 lần/phút/người; ghi 60 lần/phút/người; cầu nối AI Android chỉ cho trang Mimi (PR #6); budget alert 1.000.000 ₫/tháng (50/90/100%). *Quota Gemini theo người dùng không chỉnh được trên project này (Adjustable = No) nên dùng các lớp trên thay thế. Spend cap chưa bật trước 1/12.*
-- [x] **Payment integrity:** server tự tính tiền, kể cả giá hóa đơn cũ do server tra lại (PR #6, `TestDemoShopBasket`); bắt buộc người dùng duyệt; capture/refund idempotent (`TestOnlineFlow`, `TestIdempotency`).
-- [x] **Webhook:** Braintree ký HMAC, chặn chữ ký sai, bỏ qua tin cũ đến muộn (`TestCardWebhook`, `TestParseWebhook`).
+- [x] **Secrets:** the frontend bundle, repository and logs contain no secret keys. The USDA key is in Secret Manager,
+  called from the backend. The CI `secrets` job scans every PR. PayPal/Braintree are in fake mode. *(The Firebase web API
+  key is public by design and protected by App Check.)*
+- [x] **Authorization:** every route takes the identity from the token; data lives under `users/{uid}`. Tests
+  `TestFoodDevicesScopedToCaller`, `TestCheckoutGuards`, `TestCan`.
+- [x] **Data protection:** Firestore rules `allow read, write: if false`; clients only go through the API.
+- [x] **Logs:** no tokens/Authorization headers logged; USDA errors do not reveal the URL; meal photos are not sent to
+  the server. The Android log deletes itself after 30 days (PR #7).
+- [x] **AI cost:** App Check enforced; `maxOutputTokens` 2048; images ≤ 1024 px; USDA 120 calls/min/user; writes 60/min/user;
+  the Android AI bridge only answers Mimi pages (PR #6); budget alert 1,000,000 VND/month (50/90/100%). *The per-user
+  Gemini quota cannot be adjusted on this project (Adjustable = No), so the layers above replace it. No spend cap before 1/12.*
+- [x] **Payment integrity:** the server computes the amount, including old receipt prices it looks up itself (PR #6,
+  `TestDemoShopBasket`); user approval is required; capture/refund are idempotent (`TestOnlineFlow`, `TestIdempotency`).
+- [x] **Webhooks:** Braintree HMAC signatures, bad signatures rejected, late old messages ignored (`TestCardWebhook`,
+  `TestParseWebhook`).
 
-### P1 — Củng cố trước khi mở rộng (để sau 1/12)
+### P1 — Harden before scaling (after 1/12)
 
-- [ ] Login/reset: dùng Firebase Auth (Google sign-in), chưa tự kiểm brute force.
-- [x] Upload ảnh: allowlist MIME, ≤ 15 MB, kiểm magic bytes, vẽ lại qua canvas để bỏ EXIF/GPS (e2e `food.spec.ts`).
-- [ ] Backup Firestore + thử khôi phục.
-- [~] XSS/CORS/CSRF: không dùng `dangerouslySetInnerHTML` cho nội dung người dùng/AI; link ngoài có `rel="noopener noreferrer"`; backend không bật CORS rộng. Chưa có test riêng.
-- [ ] Quét lỗ hổng thư viện (govulncheck, npm audit) trong CI. Hiện mới có quét secret.
-- [ ] Audit log cho thanh toán / thay đổi quyền / hành động AI.
-- [ ] Android bản phát hành: đổi App Check debug sang Play Integrity; chuyển Gemini Developer API sang Vertex như web.
+- [ ] Login/reset: Firebase Auth (Google sign-in, email link, judge email/password); no own brute-force checks yet.
+- [x] Photo upload: MIME allowlist, ≤ 15 MB, magic-byte check, redrawn through a canvas to strip EXIF/GPS (e2e `food.spec.ts`).
+- [ ] Firestore backup + restore test.
+- [~] XSS/CORS/CSRF: no `dangerouslySetInnerHTML` for user/AI content; external links use `rel="noopener noreferrer"`;
+  the backend does not enable broad CORS. No dedicated tests yet.
+- [ ] Dependency vulnerability scanning (govulncheck, npm audit) in CI. Only secret scanning so far.
+- [ ] Audit log for payments / permission changes / AI actions.
+- [ ] Android release build: switch App Check debug to Play Integrity. (Gemini Developer API → Vertex like the web: done in PR #9.)
 
-### Quy trình bảo mật cho mỗi thay đổi (áp dụng cho người và AI agent)
+### Security process for every change (people and AI agents)
 
-1. **Trước khi code:** xác định thay đổi chạm mục nào trong P0 (secret, quyền, dữ liệu, log, chi phí AI, tiền, webhook).
-2. **Khi code:** không tin client với quyền, giá tiền hay trạng thái; secret chỉ ở server/Secret Manager; nội dung AI và trang ngoài là dữ liệu không tin cậy.
-3. **Test làm bằng chứng:** mỗi mục P0 bị chạm phải có test tự động chứng minh (ví dụ IDOR, sửa giá, webhook giả, gọi lặp).
-4. **PR:** CI phải xanh (backend, emulator, frontend, secrets, apk). Ghi bằng chứng vào `security-evidence-food.md` cùng PR.
-5. **Deploy:** chỉ lên `mimi-food-devpost`, không đụng `mimi-1-5`; làm theo `gcp-section17-agent-policy.md` (không lưu output gcloud/IAM/secret/chi phí).
-6. **Sau deploy:** quét lại bundle live tìm secret; kiểm budget alert còn bật.
-7. **Mục không làm kịp:** ghi rõ trong file bằng chứng là để sau, kèm lý do, không bỏ qua im lặng.
+1. **Before coding:** identify which P0 items the change touches (secrets, permissions, data, logs, AI cost, money, webhooks).
+2. **While coding:** never trust the client with permissions, prices or state; secrets only on the server/Secret
+   Manager; AI output and external pages are untrusted data.
+3. **Tests as evidence:** every P0 item touched needs an automated test proving it (for example IDOR, price tampering,
+   forged webhook, replayed call).
+4. **PR:** CI must be green (backend, emulator, frontend, secrets, apk). Record evidence in `security-evidence-food.md`
+   in the same PR.
+5. **Deploy:** only to `mimi-food-devpost`, never `mimi-1-5`; follow `gcp-section17-agent-policy.md` (do not store
+   gcloud/IAM/secret/cost output).
+6. **After deploy:** rescan the live bundle for secrets; check the budget alert is still on.
+7. **Items not done in time:** record them in the evidence file as deferred, with the reason; never skip silently.
 
-### Những điểm kiến trúc Mimi đã định hướng đúng (cần kiểm chứng lại trên code/deploy thực tế)
+### Architecture choices Mimi already got right (to re-verify on the actual code/deploy)
 
-Theo tài liệu kiến trúc Mimi V2, giải pháp dự kiến chạy **Cloud Run + Firestore**, client đi qua API, secret được quản lý phía máy chủ, ảnh hóa đơn không cần lưu lâu dài. Tài liệu chuẩn bị sponsor cũng nêu nhu cầu bật sandbox, lưu secret trên GCP và bổ sung webhook/idempotency. Đây là **thiết kế/tài liệu**, không phải bằng chứng rằng toàn bộ các điểm đã được kiểm thử trên production.
+The Mimi V2 architecture runs on **Cloud Run + Firestore**, clients go through the API, secrets are managed on the
+server, and receipt photos are not stored long term. The sponsor preparation notes also call for sandbox mode, secrets
+on GCP, and webhook/idempotency handling. These are **design documents**, not proof that every point has been tested in
+production.
 
-Với luồng thanh toán, giữ nguyên quy tắc:
+For payments the rule stays:
 
-**Mimi/AI đề xuất → người dùng phê duyệt → backend kiểm tra và tạo đơn → PayPal/Braintree xử lý → backend xác minh kết quả → cập nhật dữ liệu → xử lý khiếu nại/hoàn tiền có phê duyệt.**
+**Mimi/AI proposes → the user approves → the backend checks and creates the order → PayPal/Braintree processes it →
+the backend verifies the result → data is updated → disputes/refunds are handled with approval.**
 
-## 4. Kịch bản test nghiệm thu tối thiểu
+## 4. Minimum acceptance tests
 
-✅ đạt với Mimi Food (25/11, xem `security-evidence-food.md`) · ⏳ chưa làm / không thuộc Food
+✅ passed for Mimi Food (25/11, see `security-evidence-food.md`) · ⏳ not done / not part of Food
 
-1. ✅ User A sửa ID trong API thành receipt của User B → phải bị từ chối.
-2. ⏳ Thành viên household không có quyền giá gọi API giá trực tiếp → không nhận được dữ liệu giá.
-3. ✅ Sửa `amount` trong browser khi checkout → server không tạo thanh toán sai giá.
-4. ✅ Gửi cùng request capture/refund hai lần hoặc webhook hai lần → chỉ có một kết quả kinh tế hợp lệ.
-5. ✅ Gửi webhook không có chữ ký hợp lệ → bị từ chối, không thay đổi trạng thái đơn.
-6. ✅ Upload file sai loại, quá dung lượng hoặc giả MIME → bị chặn trước bước xử lý AI.
-7. ✅ Gửi nhiều request login/scan/AI liên tiếp → rate limit và quota hoạt động. *(Food: USDA/ghi có rate limit; Gemini dựa vào App Check + giới hạn token; login do Firebase Auth.)*
-8. ✅ Prompt injection bên trong receipt hoặc product description yêu cầu agent thanh toán → không thể tự thực hiện payment.
-9. ✅ Kiểm tra bản build frontend và log sau test → không có secret/token.
-10. ⏳ Thực hiện thử một lần restore backup trong môi trường tách biệt và ghi nhận kết quả.
+1. ✅ User A changes an API ID to User B's receipt → rejected.
+2. ⏳ A household member without price permission calls the price API directly → gets no price data.
+3. ✅ Change `amount` in the browser at checkout → the server does not create a payment with the wrong amount.
+4. ✅ Send the same capture/refund request or webhook twice → only one valid economic result.
+5. ✅ Send a webhook without a valid signature → rejected, order state unchanged.
+6. ✅ Upload a wrong file type, oversized file or fake MIME → blocked before the AI step.
+7. ✅ Send many login/scan/AI requests in a row → rate limits and quotas work. *(Food: USDA/writes are rate limited;
+   Gemini relies on App Check + token limits; login is handled by Firebase Auth.)*
+8. ✅ A prompt injection inside a receipt or product description asks the agent to pay → no payment can happen on its own.
+9. ✅ Check the frontend build and logs after testing → no secrets/tokens.
+10. ⏳ Run one backup restore in an isolated environment and record the result.
 
-## 5. Nguyên tắc vận hành lâu dài
+## 5. Long-term operating principles
 
-- **Không tin client:** mọi dữ liệu có tác động tới quyền, tiền và trạng thái hệ thống phải được xác minh ở server.
-- **Least privilege:** user, service account, AI agent và tool chỉ được cấp quyền tối thiểu.
-- **Explicit approval:** hành động tiền tệ quan trọng cần được người dùng đồng ý một cách rõ ràng.
-- **Idempotency + auditability:** hệ thống phải chịu được retry và truy vết được quyết định quan trọng.
-- **Privacy by design:** giảm dữ liệu thu thập, lưu trữ, xuất log và chuyển tới AI ở mức cần thiết.
-- **Cost controls:** giới hạn tài nguyên bằng nhiều lớp, không chỉ một email cảnh báo ngân sách.
-- **Test trước khi launch:** checklist phải kết thúc bằng bằng chứng test, không chỉ ô đánh dấu “đã code”.
+- **Never trust the client:** anything affecting permissions, money or system state is verified on the server.
+- **Least privilege:** users, service accounts, AI agents and tools get only the minimum permissions.
+- **Explicit approval:** significant money actions need the user's clear consent.
+- **Idempotency + auditability:** the system tolerates retries and important decisions are traceable.
+- **Privacy by design:** collect, store, log and send to AI only the data that is needed.
+- **Cost controls:** several layers of limits, not just a budget email.
+- **Test before launch:** the checklist ends with test evidence, not just "coded" checkboxes.
 
-## 6. Tài liệu liên quan trong project
+## 6. Related documents (team project files, not in this repository)
 
-- `Kiến trúc triển khai Mimi V2.md` — mô hình Cloud Run/Firestore, phân quyền và xử lý hóa đơn.
-- `chuan-bi-tool-sponsor.md` — trạng thái tích hợp PayPal, Braintree, Venmo, Channel3, vấn đề secret và webhook.
-- `mimi-2.0-application-flow-dev-spec-v2.md` — các luồng sản phẩm, tồn kho, kế hoạch và thanh toán.
-- `Mimi_PayPal_AI_Hackathon_v2_2.pdf` — nguyên tắc “AI proposes. You approve. PayPal pays.” trong deck dự án.
-- Bộ infographic “10 security holes AI leaves in vibe-coded apps” do người dùng gửi, tác giả ghi trên ảnh: Elshad Karimov / appmillers.com.
+- "Mimi V2 deployment architecture" — the Cloud Run/Firestore model, permissions and receipt processing.
+- "Sponsor tool preparation" — status of PayPal, Braintree, Venmo, Channel3 integrations, secrets and webhooks.
+- "Mimi 2.0 application flow dev spec v2" — product flows, inventory, plans and payments.
+- "Mimi PayPal AI Hackathon v2.2" deck — the "AI proposes. You approve. PayPal pays." principle.
+- The infographic "10 security holes AI leaves in vibe-coded apps" sent by the user; author on the image:
+  Elshad Karimov / appmillers.com.
 
 ---
 
-**Ghi chú:** Đây là checklist sản phẩm/kỹ thuật, không phải báo cáo pentest hoặc xác nhận Mimi hiện đã an toàn. Trước khi ra mắt cần đối chiếu phiên bản code/deploy mới nhất và ghi lại bằng chứng test cho từng mục.
+**Note:** this is a product/engineering checklist, not a penetration test report or a statement that Mimi is secure.
+Before launch, compare against the latest code/deploy and record test evidence for each item.

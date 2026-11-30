@@ -1,75 +1,76 @@
-# Deploy bản demo Mimi Food lên `mimi-food-devpost`
+# Deploying the Mimi AI demo to `mimi-food-devpost`
 
-Làm trong Google Cloud Shell (https://shell.cloud.google.com), đăng nhập đúng tài khoản Google sở hữu project.
-Không bao giờ chạy với `mimi-1-5` (bản demo live).
+Run in Google Cloud Shell (https://shell.cloud.google.com), signed in with the Google account that owns the project.
+Never run it against `mimi-1-5` (the older live demo).
 
-## 1. Lấy code mới nhất
+## 1. Get the latest code
 
 ```bash
 cd ~ && [ -d Mimi-Food ] || git clone https://github.com/nangthuvathichinfo-del/Mimi-Food.git
 cd ~/Mimi-Food && git checkout main && git pull
 ```
 
-## 2. Một lần: bật Firebase AI Logic
+## 2. Once: enable Firebase AI Logic
 
-1. Mở https://console.firebase.google.com/project/mimi-food-devpost/ailogic
-2. Bấm **Get started**, chọn **Gemini Developer API**, làm theo các bước (Firebase tự tạo khóa Gemini, không cần dán vào đâu).
+1. Open https://console.firebase.google.com/project/mimi-food-devpost/ailogic
+2. Click **Get started** and enable the **Vertex AI Gemini API** (Agent Platform Gemini API). The deploy scripts use the
+   Vertex AI backend by default; set `AI_BACKEND=googleai` to use the Gemini Developer API instead.
 
-Script deploy cũng tự bật hai API `firebasevertexai.googleapis.com` và `generativelanguage.googleapis.com`.
+The deploy script also enables the `firebasevertexai.googleapis.com` and `generativelanguage.googleapis.com` APIs.
 
-## 3. Một lần: khóa USDA
+## 3. Once: the USDA key
 
-Làm theo [usda-setup.md](usda-setup.md) mục 2 (lưu vào Secret Manager tên `usda-fdc-api-key`).
-Có secret này thì script deploy tự gắn vào `mimi-api`. Không dán khóa vào chat, GitHub hay `.env`.
+Follow [usda-setup.md](usda-setup.md) section 2 (store it in Secret Manager as `usda-fdc-api-key`).
+When the secret exists, the deploy script attaches it to `mimi-api`. Never paste the key into chat, GitHub or `.env`.
 
 ## 4. Deploy
 
-Project đã cài trước đây (thường dùng):
+Project already installed (the usual case):
 
 ```bash
 bash deploy/redeploy-code.sh mimi-food-devpost
 ```
 
-Cài lần đầu (hoặc khi muốn đặt lại toàn bộ cấu hình):
+First install (or to reset the whole configuration):
 
 ```bash
 PAYPAL_MODE=fake BRAINTREE_MODE=fake bash deploy/cloudshell-setup.sh mimi-food-devpost
 ```
 
-## 5. Một lần: đăng nhập Google
+## 5. Once: Google sign-in
 
 1. Firebase console → Authentication → Sign-in method → **Add new provider** → **Google** → Enable → Save.
 2. APIs & Services → Credentials → **Web client (auto created by Google Service)** → Authorized redirect URIs →
-   thêm `https://mimi-food-devpost.web.app/__/auth/handler` → Save.
+   add `https://mimi-food-devpost.web.app/__/auth/handler` → Save.
 
-## 6. App Check cho web (nếu chưa có)
+## 6. App Check for the web (if not set up yet)
 
 ```bash
 bash deploy/appcheck.sh mimi-food-devpost
 ```
 
-Sau đó trong Firebase console → App Check → APIs → **Firebase AI Logic**: để "Unenforced" khi thử,
-chỉ bấm "Enforce" khi app đã chạy ổn (Cloud scan vẫn thành công).
+Then in Firebase console → App Check → APIs → **Firebase AI Logic**: keep it "Unenforced" while testing and click
+"Enforce" only once the app works (Cloud scans still succeed).
 
-## 7. Kiểm tra trên Chrome PC
+## 7. Check in Chrome on a PC
 
-1. Mở https://mimi-food-devpost.web.app bằng **Google Chrome** (không dùng Chromium, Edge).
-2. Đăng nhập, bấm nút scan → **Scan Your Meal**, chọn ảnh một món ăn.
-3. Ở màn kết quả (S05), mục "How Mimi analyzed this meal" ghi từng lần gọi AI và chạy ở đâu (On-device hay Cloud).
+1. Open https://mimi-food-devpost.web.app in **Google Chrome** (not Chromium or Edge).
+2. Sign in, tap the scan button → **Mimi Scan Food**, and pick a photo of a meal.
+3. On the result screen (S05), "How Mimi analyzed this meal" lists each AI call and where it ran (On-device or Cloud).
 
-### Muốn thử Gemini Nano trên máy
+### Trying Gemini Nano on the device
 
-- Máy cần: card đồ hoạ trên 4 GB VRAM, hoặc 16 GB RAM và CPU từ 4 nhân; còn khoảng 22 GB ổ trống.
-- Mở `chrome://on-device-internals` để xem Nano đã tải chưa.
-- Nếu Nano chưa nhận ảnh: thử bật cờ multimodal của Prompt API trong `chrome://flags` (tìm "Prompt API"),
-  khởi động lại Chrome. Điểm này cần kiểm tra trên máy thật.
-- Máy không chạy được Nano thì ảnh tự đi Cloud, demo vẫn đủ luồng.
+- Requirements: a GPU with more than 4 GB of VRAM, or 16 GB of RAM and a CPU with 4+ cores; about 22 GB of free disk.
+- Open `chrome://on-device-internals` to see whether Nano has been downloaded.
+- If Nano does not accept images: try enabling the Prompt API multimodal flag in `chrome://flags` (search
+  "Prompt API") and restart Chrome. Check this on the real machine.
+- If the machine cannot run Nano, images go to the Cloud automatically and the demo still covers the whole flow.
 
-## Lỗi hay gặp
+## Common problems
 
-| Hiện tượng | Cách xử lý |
+| Symptom | Fix |
 | --- | --- |
-| S05 báo lỗi App Check | Chạy bước 6, hoặc tạm để Firebase AI Logic ở "Unenforced" |
-| S05 báo lỗi model hoặc API chưa bật | Làm lại bước 2 |
-| Không có số dinh dưỡng | Kiểm tra secret `usda-fdc-api-key`, chạy lại bước 4 |
-| Đăng nhập Google quay về trang trắng hoặc báo lỗi | Làm lại bước 5 |
+| S05 shows an App Check error | Run step 6, or temporarily set Firebase AI Logic to "Unenforced" |
+| S05 says the model or API is not enabled | Redo step 2 |
+| No nutrition numbers | Check the `usda-fdc-api-key` secret and rerun step 4 |
+| Google sign-in returns to a blank page or fails | Redo step 5 |

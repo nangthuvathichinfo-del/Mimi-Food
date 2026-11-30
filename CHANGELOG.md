@@ -1,710 +1,712 @@
-# Lịch sử cập nhật
+# Changelog
 
-Mỗi lần cập nhật ghi: ngày, nhánh / PR, phần đã làm theo từng file spec, cách kiểm tra, điều còn thiếu.
-Mới nhất ở trên cùng.
-
----
-
-## 2026-11-29 (tối) · Quét hóa đơn bằng Nano trên app Android (APK 0.6)
-
-- App Android có tác vụ mới `receipt-read` trong cầu nối native (`NativeBridge.kt`, `ReceiptReader.kt`, `Receipt.kt`): Firebase AI Logic Android chế độ PREFER_ON_DEVICE, Gemini Nano trên AICore đọc ảnh bill (1536 px) ra các dòng chữ, cùng prompt và kiểm tra với web. Nano lỗi hoặc đọc ra kết quả không dùng được thì hỏi Cloud (ONLY_IN_CLOUD). Nhãn nơi đọc lấy từ inferenceSource.
-- Web (`receiptNano.ts`): trong app Android có cầu nối thì đọc bill qua cầu nối, rồi gửi chữ lên `POST /receipts/read-text` như trên PC. APK cũ chưa có tác vụ này, trình duyệt trên Android, hoặc lỗi bất kỳ: gửi ảnh lên server như trước.
-- Log trên máy chỉ ghi nơi chạy, thời gian, lỗi; không ghi chữ trên bill.
-- Kiểm tra: unit test `ReceiptTextTest` (CI Android), `tsc -b`, Playwright bản thử với cầu nối giả: đọc được → màn xác nhận "Đọc trên máy (Gemini Nano)"; APK cũ báo "Unknown task" → gửi ảnh lên server. Chưa test Nano thật trên Samsung.
-- Bill dài hơn giới hạn chữ Nano trả về (trên máy 1.024 token, khoảng 20 đến 30 dòng): app giữ các dòng đã đọc xong, chỉ gửi phần đó lên `read-text`, không gửi Cloud, và màn sửa báo "Bill dài hơn giới hạn đọc trên máy…" (`cut_pages`, chỉ phía app). Áp dụng cho cả web (`salvageCutPage`) và Android (`ReceiptText.parseText`; lượt Nano trả chữ JSON thay vì structured output để giữ được phần đã đọc). Cloud dự phòng vẫn dùng structured output.
-
-## 2026-11-29 (chiều) · Quét hóa đơn: đọc ảnh qua Firebase AI Logic hybrid inference (phương án B)
-
-- Bước đọc ảnh bill dùng đúng cách của quét món: Chrome có Nano thì PREFER_ON_DEVICE (Nano trên máy, SDK tự chuyển Gemini Cloud), trình duyệt khác ONLY_IN_CLOUD qua SDK. Nano đọc ra kết quả không dùng được thì hỏi Cloud qua SDK. App Android và mọi lỗi SDK vẫn về đường cũ `POST /receipts/read`.
-- Cloud qua SDK nới `maxOutputTokens` lên 8192 cho bill dài. `POST /receipts/read-text` nhận `read_by` (theo inferenceSource) để hiện đúng nhãn "Đọc trên máy" / "Đọc bằng Gemini Cloud".
-- Bản thử (mock) có `/receipts/read-text`. Kiểm tra: `go test ./internal/receipt/ ./internal/httpapi/`, `tsc -b`, Playwright bản thử: SDK đọc được → read-text → màn xác nhận; SDK lỗi → gửi ảnh lên server. Chưa test Nano thật.
-
-## 2026-11-29 · Đổi tên app thành Mimi AI
-
-- Nhánh `claude/project-thread-qs3cge`. Tên người dùng thấy đổi từ "Mimi Food" thành "Mimi AI": đầu Trang chủ, logo,
-  màn đăng nhập (vi/en), tiêu đề tab trình duyệt, tên PWA (manifest), dòng phiên bản cuối Trang chủ, nhãn app Android (APK 2.3-hybrid-0.5),
-  tiêu đề trang Gate 1, tên bản phát hành APK.
-- Tên tính năng bản tiếng Anh: "Mimi Scan Food", "Mimi Scan Receipt" (màn chọn), tiêu đề màn quét "Mimi Scan Food",
-  màn kết quả "Mimi Scan Food Result". Màn chọn vẫn là "Mimi AI Scan". Bản tiếng Việt giữ "Quét món ăn", "Quét hóa đơn".
-- Không đổi: repo, package `app.mimi.food`, project id `mimi-food-devpost`, URL, chú thích trong code.
-- Kiểm tra: `npm run build` qua, manifest và `<title>` ra "Mimi AI".
-
-## 2026-11-29 · Quét hóa đơn hybrid: Gemini Nano đọc ảnh bill trên máy (Mimi Food)
-
-Nhánh `claude/project-thread-7bf3go`. Chị chốt: Nano chỉ thay bước đọc ảnh ra chữ, mọi bước sau giữ quy trình cũ ở server. Tắt mặc định; bật bằng `RECEIPT_NANO=1` khi deploy (chỉ mimi-food-devpost).
-
-- `frontend/src/hybrid/receiptHybrid.ts`: Google Chrome desktop có Nano và bill tối đa 3 ảnh thì Nano (ONLY_ON_DEVICE) đọc từng ảnh ra dòng (raw_name, qty, unit, amount), gửi chữ lên `POST /receipts/read-text`. Nano lỗi, đọc thiếu, server từ chối, hoặc máy không có Nano (theo hồ sơ thiết bị): gửi ảnh lên `POST /receipts/read` như cũ.
-- `backend/internal/receipt/text.go`: `ReadText` kiểm tra chữ từ máy như dữ liệu người dùng nhập (3 trang, 80 dòng/trang, 150 dòng, tên ≤ 120 ký tự, số tiền là số, số lượng 0–10.000), dùng chung quota ngày, rồi gọi Cloud một lượt chỉ có chữ để tách tên, xếp nhóm, danh mục, dịch tên (`gemini/classify.go`, không gửi số tiền), rồi chạy đúng autoGroups → merge → FX → giữ bản nháp. Tiền, số lượng, tên in trên bill luôn lấy từ bản Nano.
-- Bản nháp có `read_by` (`on_device` | `cloud`); màn xác nhận hiện "Đọc trên máy (Gemini Nano)" / "Đọc bằng Gemini Cloud" khi công tắc bật.
-- Nano không xếp nhóm vì danh sách ~860 nhóm quá dài cho Nano. Nano yếu tiếng Việt: cần test bill thật trước khi bật. App Android vẫn đi Cloud.
-- Kiểm tra: `go test ./internal/receipt/ ./internal/httpapi/` (thêm `text_test.go`), `npx tsc -b`, `vite build`. Chưa test Nano thật trên Chrome.
-
-## 2026-11-29 · Gợi ý tên món khi gõ ở màn Review (Mimi Food)
-
-- Ô "Meal name" ở màn Review gợi ý 1.112 tên món (từ bảng FNDDS 2021–2023 đã duyệt `fndds-displayName-da-sua.xlsx`, chỉ dòng là món ăn, kèm 5 món chọn sẵn). Chỉ gợi ý; người dùng tự chọn hoặc gõ tên khác. Không gọi AI, không gọi USDA; danh sách tải lười (file riêng ~28 KB) khi mở ô sửa.
-- Tên thương hiệu không vào danh sách (Big Mac, McDouble → Double Cheeseburger; Whopper, Quarter Pounder → Hamburger/Cheeseburger). Dinh dưỡng vẫn tính theo nguyên liệu.
-- So khớp tên AI với bảng FNDDS để sau 1/12.
-
-## 2026-11-27 · Chuẩn hoá tên món ăn (Mimi Food)
-
-Nhánh `claude/project-thread-i3111w`. Một quy tắc tên món cho mọi nguồn: quét ảnh (Nano/Cloud, web và Android), gợi ý "What should I eat today?", người dùng tự gõ, Food History.
-
-- `frontend/src/food/dishName.ts`: `canonicalDishName` (Title Case, từ nối nhỏ viết thường, hai thành phần chính nối bằng "&", bỏ "a plate of…", tên tiếng Việt có dấu chỉ viết hoa chữ đầu, biến thể quen quy về đúng 5 tên chọn sẵn), `dishKey` (khoá so sánh bỏ dấu, "&" = "and"), `uniqueDishNames`.
-- Áp dụng ở `parseFoodResult`, `analyzeMeal` (mọi engine), `parseSuggestions`, ô Meal name ở S04 (khi rời ô), lúc lưu bữa và gửi feedback, lúc đọc Food History (bản ghi cũ hiện tên chuẩn, không ghi lại).
-- Không đổi prompt, schema FoodResult v1, `FOOD_PROMPT_VERSION` hay code Android.
-- Kiểm tra: `e2e/dishname.spec.ts` (6 test), `e2e/food.spec.ts` qua, `tsc -b` qua.
+Each update records: date, branch / PR, what was done per spec file, how it was checked, what is still missing.
+Newest first. Work for #BuildHybridAI 2026 (from 2026-11-19) is summarized in
+[`docs/buildhybridai/CONTEST-LOG.md`](docs/buildhybridai/CONTEST-LOG.md); entries before 2026-11-19 are the
+pre-existing Mimi (PayPal competition era).
 
 ---
 
-## 2026-11-04 · Trả bằng thẻ qua Braintree, cạnh nút PayPal
+## 2026-11-29 (evening) · Mimi Scan Receipt with Nano in the Android app (APK 0.6)
 
-Nhánh `feat/braintree` (dựa trên `feat/nen-mua-online`). Màn Mua online có thêm nút "Trả bằng thẻ" ngay dưới nút PayPal.
+- The Android app has a new task `receipt-read` in the native bridge (`NativeBridge.kt`, `ReceiptReader.kt`, `Receipt.kt`): Firebase AI Logic for Android in PREFER_ON_DEVICE mode; Gemini Nano on AICore reads the receipt photo (1536 px) into text lines, with the same prompt and checks as the web. If Nano fails or the result is unusable, the Cloud is asked (ONLY_IN_CLOUD). The "read by" label comes from inferenceSource.
+- Web (`receiptNano.ts`): inside the Android app with the bridge, the receipt is read through the bridge and the text is sent to `POST /receipts/read-text`, as on the PC. Older APKs without this task, Android browsers, or any error: the photo goes to the server as before.
+- On-device logs record only where it ran, duration and errors; never receipt text.
+- Checks: unit test `ReceiptTextTest` (Android CI), `tsc -b`, Playwright in mock mode with a fake bridge: read OK → review screen "Read on device (Gemini Nano)"; old APK answers "Unknown task" → the photo goes to the server. Real Nano on Samsung not tested yet.
+- Receipts longer than Nano's output limit (1,024 tokens on device, about 20 to 30 lines): the app keeps the lines already read, sends only those to `read-text` (not to the Cloud), and the edit screen says "The receipt is longer than the on-device reading limit…" (`cut_pages`, app side only). Applies to the web (`salvageCutPage`) and Android (`ReceiptText.parseText`; the Nano pass returns JSON text instead of structured output so partial results survive). The Cloud fallback still uses structured output.
 
-- Backend: gói `internal/braintree` (GraphQL: client token, thu tiền bằng nonce, hoàn tiền; giao dịch chưa quyết toán mà hoàn hết thì hủy giao dịch) và bản giả lập. Đơn có `provider` paypal | braintree; route mới `POST /orders/card-token`, `POST /orders/{id}/card`; giỏ có `card_enabled`. Hoàn tiền tự đi qua đúng cổng đã thu.
-- App: Drop-in của Braintree dựng ô nhập thẻ, số thẻ không qua server Mimi. Server giả lập (hoặc bản thử) thì bấm là thu luôn. Màn chi tiết đơn ghi "Đã trả qua PayPal" hoặc "Đã trả bằng thẻ".
-- Deploy: `BRAINTREE_MODE` (off | fake | sandbox | live), `BRAINTREE_PUBLIC_KEY`, Private Key lấy từ secret `braintree-private-key`.
-- Kiểm tra: `go test ./...` (thêm `internal/braintree`, `TestCardFlow`), `tsc -b`, bản thử: Mua online → Trả bằng thẻ → sang màn đơn Đã thanh toán.
-- 3D Secure: Drop-in bật `threeDSecure`; app tạo đơn trước rồi mới hỏi thẻ để ngân hàng xác minh đúng số tiền của đơn. Ngân hàng hỗ trợ 3DS mà xác minh không thành thì app không thu, mời dùng thẻ khác hoặc PayPal.
-- Webhook: `POST /webhooks/braintree` (không cần token, tin nhờ chữ ký `bt_signature`). Settle, từ chối quyết toán, khiếu nại ghi vào `card_status` của đơn và hiện ở màn chi tiết đơn; không đổi bước giao hàng hay Spending. Tìm đơn qua sổ `payments` theo `provider_txn_id` (field override mới trong `firestore.indexes.json`).
-- Khi bật sandbox/live: trong Braintree Control Panel → Webhooks, thêm URL `https://<cloud-run-url>/webhooks/braintree` với các kind Transaction Settled, Transaction Settlement Declined, Dispute Opened/Won/Lost/Accepted/Auto Accepted/Expired.
-- Còn thiếu: chạy thật trên Braintree Sandbox khi có khóa; từ chối quyết toán hay thua khiếu nại mới chỉ báo, chưa tự trừ lại Spending.
+## 2026-11-29 (afternoon) · Mimi Scan Receipt: reading the photo through Firebase AI Logic hybrid inference (plan B)
 
-## 2026-11-03 · Nước lấy giá online: Việt Nam và Mỹ
+- Reading the receipt photo works exactly like the meal scan: Chrome with Nano uses PREFER_ON_DEVICE (Nano on the device, the SDK switches to Gemini Cloud), other browsers ONLY_IN_CLOUD through the SDK. If Nano's result is unusable, the Cloud is asked through the SDK. The Android app and any SDK error still use the old path `POST /receipts/read`.
+- Cloud through the SDK raises `maxOutputTokens` to 8192 for long receipts. `POST /receipts/read-text` accepts `read_by` (from inferenceSource) to show the right label "Read on device" / "Read by Gemini Cloud".
+- The mock build has `/receipts/read-text`. Checks: `go test ./internal/receipt/ ./internal/httpapi/`, `tsc -b`, Playwright in mock mode: SDK reads → read-text → review screen; SDK fails → photo to the server. Real Nano not tested yet.
 
-Nhánh `feat/nuoc-vn-us`. Mẹ chốt 03/11: Cài đặt → Quốc gia (giá online) cho chọn Việt Nam và Mỹ; giữ Singapore trong hệ thống vì sau này sẽ thêm nhiều nước.
+## 2026-11-29 · App renamed to Mimi AI
 
-- `market.Countries` thêm Mỹ (USD; sổ nguồn ban đầu Walmart, Target, Costco, Kroger, Whole Foods), Singapore giữ nguyên. `market.Selectable` là danh sách nước hiện trong Cài đặt; thêm nước mới chỉ cần thêm một dòng.
-- Chưa chọn nước thì đoán theo múi giờ: múi giờ Mỹ là US, Asia/Singapore là SG, còn lại VN.
-- Cài đặt nhận VN, US, SG; màn Cài đặt hiện Việt Nam, Mỹ. Người đã chọn Singapore trước đó vẫn thấy Singapore trong danh sách.
-- Bản thử: chọn Mỹ thì bảng giá online giả giá USD ở Walmart, Target, Costco.
-- Kiểm tra: `go test ./...` (thêm `TestSelectableCountries`, ca US trong CountryFor và Cài đặt), `tsc -b`, bản thử chọn Mỹ ra "Rẻ nhất ở Target · 1.15 USD".
+- Branch `claude/project-thread-qs3cge`. The user-visible name changed from "Mimi Food" to "Mimi AI": Home header, logo, sign-in screen (vi/en), browser tab title, PWA name (manifest), version line at the bottom of Home, Android app label (APK 2.3-hybrid-0.5), Gate 1 page title, APK release name.
+- English feature names: "Mimi Scan Food", "Mimi Scan Receipt" (chooser), scan screen title "Mimi Scan Food", result screen "Mimi Scan Food Result". The chooser is still "Mimi AI Scan". The Vietnamese UI keeps its own names.
+- Unchanged: repository, package `app.mimi.food`, project id `mimi-food-devpost`, URLs, code comments.
+- Checks: `npm run build` passes; manifest and `<title>` say "Mimi AI".
 
-## 2026-11-03 · Thư thông báo theo ngôn ngữ của người nhận
+## 2026-11-29 · Hybrid receipt scan: Gemini Nano reads the receipt photo on the device (Mimi Food)
 
-Nhánh `feat/thu-theo-ngon-ngu`. Theo `notes/mimi-v2-chot-ngon-ngu-tien-te.md` mục 2 (mẹ chốt 03/11): lời nhắc, link mua hộ, email theo ngôn ngữ trong Cài đặt của người nhận.
+Branch `claude/project-thread-7bf3go`. Team decision: Nano only replaces the photo-to-text step; every later step keeps the existing server process. Off by default; enabled with `RECEIPT_NANO=1` at deploy (mimi-food-devpost only).
 
-- Thư sự kiện (nhờ mua, cập nhật, hủy, mua xong, không mua được, chuyển món) và bản tin "món sắp hết" có thêm bản tiếng Anh; chọn theo `settings.lang` của người nhận, vắng là tiếng Việt.
-- Thông báo trong app và màn mua hộ vốn đã dựng chữ theo ngôn ngữ của người đang xem, không cần sửa.
-- Kiểm tra: `TestEventMailLang`, `go test ./internal/notify`.
-- Lưu ý: chưa có dịch vụ gửi email thật (để sau demo), hiện thư chỉ ghi log.
+- `frontend/src/hybrid/receiptHybrid.ts`: on Google Chrome desktop with Nano and receipts of at most 3 photos, Nano (ONLY_ON_DEVICE) reads each photo into lines (raw_name, qty, unit, amount) and sends the text to `POST /receipts/read-text`. Nano fails, misses lines, the server rejects it, or the device has no Nano (from the device profile): the photo goes to `POST /receipts/read` as before.
+- `backend/internal/receipt/text.go`: `ReadText` validates text from the device like user input (3 pages, 80 lines per page, 150 lines, names ≤ 120 characters, numeric amounts, quantities 0–10,000), shares the daily quota, then calls the Cloud once with text only to split names, group items, set categories and translate names (`gemini/classify.go`, amounts are not sent), then runs the same autoGroups → merge → FX → draft. Money, quantities and printed names always come from the Nano reading.
+- The draft has `read_by` (`on_device` | `cloud`); the review screen shows "Read on device (Gemini Nano)" / "Read by Gemini Cloud" when the switch is on.
+- Nano does not group items because the list of ~860 groups is too long for Nano. Nano is weak in Vietnamese: test real receipts before enabling. (At the time, the Android app still went to the Cloud.)
+- Checks: `go test ./internal/receipt/ ./internal/httpapi/` (new `text_test.go`), `npx tsc -b`, `vite build`.
 
-## 2026-11-03 · Chia giảm giá cả hóa đơn về từng dòng
+## 2026-11-29 · Dish-name suggestions while typing on the Review screen (Mimi Food)
 
-Nhánh `feat/chia-giam-gia`. Theo `notes/mimi-v2-chot-ngon-ngu-tien-te.md` mục 4 (mẹ đồng ý 03/11): giảm giá tổng bill chia về từng dòng theo tỷ lệ tiền, để sau này giá vốn mỗi món là giá đã trừ giảm.
+- The "Meal name" field on the Review screen suggests 1,112 dish names (from the reviewed FNDDS 2021–2023 table `fndds-displayName-da-sua.xlsx`, dish rows only, plus the 5 curated dishes). Suggestions only; the user picks one or types another name. No AI or USDA call; the list loads lazily (separate ~28 KB file) when the field opens.
+- Brand names are not in the list (Big Mac, McDouble → Double Cheeseburger; Whopper, Quarter Pounder → Hamburger/Cheeseburger). Nutrition is still calculated from ingredients.
+- Matching AI names against the FNDDS table is left for after 1/12.
 
-- `domain.AllocateDiscount`: chia theo tỷ lệ, tổng các phần đúng bằng số giảm (phần dư làm tròn cho dòng có phần lẻ lớn nhất); dòng chưa rõ giá không nhận phần nào.
-- Lưu hóa đơn có dòng khuyến mãi (số âm): mỗi dòng ghi thêm `discount_alloc_vnd` trong receipts. Tổng đã chi, tiết kiệm, lịch sử giá không đổi.
-- Kiểm tra: `TestAllocateDiscount`, `TestSaveDiscounts` (12.000đ chia 7.529đ + 4.471đ).
-- Chưa dùng: giá vốn từng lô vẫn đang treo; dữ liệu này để sẵn cho lúc làm.
+## 2026-11-27 · Dish-name normalization (Mimi Food)
 
-## 2026-11-03 · Giao diện hai ngôn ngữ không tràn trên màn nhỏ
+Branch `claude/project-thread-i3111w`. One dish-name rule for every source: photo scan (Nano/Cloud, web and Android), "What should I eat today?" suggestions, typed names, Food History.
 
-Nhánh `feat/giao-dien-song-ngu`. Theo `notes/mimi-v2-chot-ngon-ngu-tien-te.md` mục 2.2 (mẹ chốt 03/11): chữ cố định tinh chỉnh riêng cho từng ngôn ngữ, tên sản phẩm theo luật hiển thị.
-
-- Tab và ô Trang chủ tiếng Anh "Shopping List" đổi thành "Plans" (khớp "Kế hoạch", không xuống 2 dòng).
-- Màn mua hộ (tiếng Anh, 320px): nút "Add to Google Calendar" và hai nút cuối màn được xuống dòng thay vì đẩy màn rộng ra; tên món dài được ngắt.
-- Lịch sử mua hàng (cả hai ngôn ngữ, 320px): ô tìm co lại, nút Lọc giữ nguyên cỡ.
-- Tên sản phẩm ở danh sách (Đồ dùng, Kế hoạch, đi mua): tối đa 2 dòng rồi cắt "…" (trước đây Đồ dùng chỉ 1 dòng); màn chi tiết vẫn hiện đủ.
-- Kiểm tra tự động mới `e2e/layout.spec.ts`: mở 13 màn chính ở tiếng Việt và tiếng Anh trên màn 320px, báo lỗi nếu màn nào tràn ngang (chạy trong CI cùng test demo). Bỏ phần sửa CSS thì test báo lỗi, đã thử.
-
-## 2026-11-03 · Dịch tên món theo ngôn ngữ app, giữ tên theo bill để đối chiếu
-
-Nhánh `feat/dich-ten-mon`. Theo `notes/mimi-v2-chot-ngon-ngu-tien-te.md` mục 2.1 (mẹ chốt 03/11).
-
-- Lúc quét: app gửi ngôn ngữ đang dùng (`lang`, trước đây AI bỏ qua). Bill khác ngôn ngữ đó thì AI trả thêm `name_translated` trong cùng lượt đọc (gọn ~40 ký tự, giữ tên hãng), không gọi thêm.
-- Máy chủ: dòng có tên dịch thì `name` là tên dịch, `original_name` là tên theo bill đã chuẩn hóa; `raw_name` vẫn là chữ in nguyên văn. Lưu `original_name` vào receipts, trả ra ở chi tiết Lịch sử mua hàng. Bản đọc nhớ tạm theo ảnh + ngôn ngữ.
-- App: màn xác nhận hóa đơn và chi tiết Lịch sử mua hàng hiện tên dịch, tên theo bill chữ nhỏ bên dưới. Bill cùng ngôn ngữ thì chỉ một dòng như cũ.
-- Kiểm tra: test mới trong `TestRead` (dòng có/không có tên dịch), `go test ./internal/receipt ./internal/history ./internal/httpapi`, `tsc -b`, Playwright bản tiếng Anh (ảnh `screens/ten-dich-lich-su.png`).
-- Chưa làm: tên món ở Đồ dùng vẫn lấy theo tên trên bill; hóa đơn đã lưu trước đây không có tên dịch.
-
-## 2026-11-03 · Tiền tệ hiển thị theo từng người (VND, USD)
-
-Nhánh `feat/tien-te-hien-thi`. Theo `notes/mimi-v2-chot-ngon-ngu-tien-te.md` mục 4–5 (mẹ chốt 03/11): mỗi người tự chọn tiền tệ hiển thị, tạm VND và USD; số tiền quy đổi theo tỷ giá của ngày mua.
-
-- Cài đặt › Ngôn ngữ & khu vực: ô Tiền tệ chọn được VND hoặc USD, lưu vào tài khoản (`settings.currency`). Câu ghi chú sửa lại: ngôn ngữ và tiền tệ chọn riêng.
-- Máy chủ: `GET /fx/rates?currency=USD&from&to` trả tỷ giá từng ngày (kèm ngày gần nhất trước `from`), dùng chung index với `Store.Rate`. Số tiền vẫn lưu bằng đồng, không đổi dữ liệu nào.
-- App (`lib/money.ts`, `app/MoneySync.tsx`): nạp tỷ giá USD 800 ngày, nhớ trên máy; `formatVnd(số, ngày)` quy đổi theo ngày mua, ngày chưa có tỷ giá dùng ngày gần nhất trước đó.
-  - Theo ngày mua: Lịch sử mua hàng (từng hóa đơn, từng dòng), lịch sử giá của món, giá lần mua gần nhất / thấp nhất.
-  - Tổng theo tháng (Sổ chi tiêu): tháng đã qua theo tỷ giá ngày cuối tháng (cố định), tháng này theo hôm nay.
-  - Giá hiện tại, kế hoạch, dự báo: theo tỷ giá hôm nay.
-- Sau khi lưu cài đặt, app ghi ngay vào bản nhớ `/me`; lúc mở app chỉ tin `/me` vừa tải từ máy chủ (bản khôi phục từ IndexedDB có thể còn giá trị cũ).
-- Kiểm tra: `go test ./internal/httpapi ./internal/user` (test mới `TestFXRates`), test emulator `TestRateHistoryEmulator`, `tsc -b`, Playwright đổi sang USD: Trang chủ 1.284.000đ → 50,46 US$, Sổ chi tiêu và Lịch sử đổi theo.
-- Chưa làm: ô nhập tiền (sửa giá, khoản định kỳ) vẫn nhập bằng đồng.
-
-## 2026-11-03 · Ngôn ngữ theo tài khoản, người mới theo ngôn ngữ điện thoại
-
-Nhánh `feat/ngon-ngu-theo-tai-khoan`. Theo `notes/mimi-v2-chot-ngon-ngu-tien-te.md` mục 2 (mẹ chốt 03/11): một ngôn ngữ chung của app, lưu theo tài khoản; người mới theo ngôn ngữ máy.
-
-- Người mới mở app: máy đặt tiếng Việt thì vào tiếng Việt, còn lại tiếng Anh (trước đây luôn tiếng Việt).
-- Ô VI/EN ở màn đăng nhập trước là "Ngôn ngữ dịch hóa đơn" và không nối vào đâu; giờ là ngôn ngữ của app, bấm là đổi ngay.
-- Sau khi đăng nhập (`app/LangSync.tsx`): tài khoản chưa có ngôn ngữ thì ghi ngôn ngữ đang dùng lên tài khoản; tài khoản đã có ngôn ngữ khác máy thì app đổi theo tài khoản (đăng nhập máy mới vẫn đúng ngôn ngữ). Mở bằng `?ui=` thì ưu tiên `?ui=` và ghi lên tài khoản.
-- Máy chủ: tài khoản mới không còn mặc định `lang: vi`; mô tả `lang` trong API đổi thành ngôn ngữ của tài khoản (giao diện, tên món dịch, lời nhắc, email).
-- Kiểm tra: Playwright với máy vi-VN, en-US, fr-FR ra đúng ngôn ngữ và nút VI/EN đổi được; `go test ./internal/user ./internal/httpapi`, `tsc -b`.
-
-## 2026-11-03 · Tỷ giá đã chốt của một ngày không bị ghi đè
-
-Nhánh `feat/ty-gia-khong-ghi-de`. Theo `notes/mimi-v2-chot-ngon-ngu-tien-te.md` mục 5 (mẹ chốt 03/11): quét tỷ giá 1 lần/ngày, ngày đã có thì giữ nguyên, ngày chưa có dùng tỷ giá gần nhất trước đó.
-
-- `fsstore.SaveRates` dùng Create thay cho Set: chạy lại fx-sync trong ngày không đổi tỷ giá đã ghi, nên hóa đơn quy đổi theo ngày đó luôn ra cùng một số.
-- Phần "ngày chưa có dùng tỷ giá gần nhất trước đó" đã đúng từ trước (`Store.Rate`); lịch fx-sync vẫn 6h sáng mỗi ngày.
-- Kiểm tra: test emulator mới `TestSaveRatesKeepsFirstOfDayEmulator` (ghi 2 lần cùng ngày, đọc ra lần đầu).
-
-## 2026-11-03 · Mã nhà cố định, có nút Đổi mã
-
-Nhánh `feat/ma-nha-co-dinh`. Mẹ chốt 03/11: mỗi nhà một mã cố định, dùng như ID nhà; chủ nhà có nút "Đổi mã" khi lỡ lộ.
-
-- Máy chủ: mã nhà không còn hết hạn sau 48 giờ. Bỏ `expires_at` khỏi API, vào nhà chỉ kiểm tra mã đúng và nhà chưa đủ 8 người. Job cleanup không gỡ mã mời nữa; mã cũ đang có (kể cả còn trường `invite_expires_at`) giữ nguyên và dùng tiếp.
-- `POST /households/invites` giờ là "tạo hoặc đổi mã": mã cũ hết hiệu lực, người đã ở trong nhà không ảnh hưởng.
-- Cài đặt → Thành viên: chưa có mã thì nút "Mời thành viên" tạo mã; có mã rồi thì hiện "Mã cố định, dùng như ID của nhà", nút "Sao chép mã" và nút "Đổi mã" (bấm 2 lần để xác nhận).
-- Kiểm tra: `go test ./...`, test emulator cleanup sửa lại (mã cũ không bị gỡ), `tsc`, build, bản thử đổi mã trên iPhone 13.
-
-## 2026-11-02 · Thêm kế hoạch vào lịch (một lần)
-
-Nhánh `feat/them-vao-lich`. ADR-004 mục Lịch, mẹ chốt: chỉ tạo lịch một lần, không nối tài khoản Google Calendar, không tự sửa lịch về sau.
-
-- `lib/calendar.ts`: link Google Calendar điền sẵn (tên, giờ, nơi mua, danh sách món, múi giờ Việt Nam, dài 1 giờ; không đặt giờ thì cả ngày).
-- Chi tiết kế hoạch: khi đã có ngày đi chợ, hiện nút "Thêm vào Google Calendar", kèm nhắc đổi giờ thì thêm lại.
-- Kiểm tra: tsc, build; trên bản thử link mở đúng ngày giờ 04/11 09:30 đến 10:30.
-- Đã bỏ nút "Lịch trên iPhone" (file .ics): trên iPhone file chỉ bị tải về, không mở app Lịch, kể cả trong Safari (mẹ thử 02/11). Người dùng iPhone dùng nút Google Calendar.
-- Màn đi mua hộ: người được nhờ cũng có nút "Thêm vào Google Calendar" ngay dưới ô tóm tắt, khi kế hoạch đã có ngày (tên, giờ, nơi mua, danh sách món lấy từ kế hoạch gốc). Nút tách ra `components/AddToCalendar.tsx` dùng chung.
-
-## 2026-11-02 · Quét giá theo nước và sổ nguồn
-
-Nhánh `feat/gia-theo-nuoc` (trên `feat/gia-nha-minh`). Mẹ chốt 02/11. Luật đầy đủ: `docs/mimi15/luat-gia.md`.
-
-- Cài đặt có ô "Quốc gia (giá online)": Việt Nam, Singapore. Chưa chọn thì đoán theo múi giờ (Asia/Singapore là Singapore).
-- Bảng giá chung tách theo nước: khóa `market_prices/{nước}_{món}` (ví dụ `vn_sua-tuoi`). Giá ngoài Việt Nam lưu số tiền gốc (`local`, `currency`) và quy ra VND theo tỷ giá job fx-sync; chưa có tỷ giá thì bỏ, không đoán. Giá vô lý kiểm theo tiền gốc từng nước.
-- Hỏi AI gộp tối đa 5 món cùng nước, cùng ngành hàng một lần (job đêm và nút Cập nhật giá).
-- Sổ nguồn `price_sources/{nước}_{web}`: lưu link ngành hàng và mẫu link tìm kiếm, không lưu link từng sản phẩm. Lần sau đưa link cho AI đọc trước (URL context), thiếu mới tìm Google. Web mới vào sổ khi ra giá 2 lần; đọc trang 2 lần liền không ra giá thì đánh dấu, quay về Google, một tháng sau thử lại.
-- Shopee, Lazada chỉ nhận gian hàng chính hãng (Mall, Official).
-- Dòng giá Singapore hiện thêm tiền gốc, ví dụ "1.49 SGD".
-- Lưu ý: các dòng bảng giá cũ (khóa chưa có nước) không dùng nữa, job đêm tra lại. Gemini đọc trang kèm tìm Google chưa thử trên Vertex thật; nếu lỗi thì tự hỏi lại chỉ bằng Google.
-- Kiểm tra: `go test -race ./...` (test mới cho Normalize SGD, batches, sổ nguồn, câu hỏi AI), test emulator `TestPriceSourcesEmulator`, `TestWantedItemsCountryEmulator`; bản thử chọn Singapore thấy giá SGD.
+- `frontend/src/food/dishName.ts`: `canonicalDishName` (Title Case, small connecting words in lower case, two main components joined with "&", drops "a plate of…", Vietnamese names with diacritics only capitalize the first letter, common variants map to the 5 curated names), `dishKey` (comparison key without diacritics, "&" = "and"), `uniqueDishNames`.
+- Applied in `parseFoodResult`, `analyzeMeal` (every engine), `parseSuggestions`, the Meal name field on S04 (on blur), when saving a meal and sending feedback, and when reading Food History (old records show the canonical name, not rewritten).
+- No change to the prompt, the FoodResult v1 schema, `FOOD_PROMPT_VERSION` or the Android code.
+- Checks: `e2e/dishname.spec.ts` (6 tests), `e2e/food.spec.ts` pass, `tsc -b` passes.
 
 ---
 
-## 2026-11-02 · Giá tốt nhất: so giá online với giá nhà mình từng mua
+# Pre-existing Mimi (before #BuildHybridAI)
 
-Nhánh `feat/gia-nha-minh` (trên `feat/cap-nhat-gia`). Mẹ chốt 02/11: mỗi tài khoản có lịch sử giá riêng; giá online bằng 0 (chưa có) hoặc cao hơn giá nhà mình từng mua thì lấy giá trong lịch sử mua sắm.
+## 2026-11-04 · Pay by card through Braintree, next to the PayPal button
 
-- Khối "Giá đang bán" đổi tên "Giá tốt nhất". Mỗi món lấy giá thấp hơn giữa giá online rẻ nhất và giá nhà mình từng mua (`unit_price`, `best_store` của Kế hoạch, đọc từ hóa đơn của chính nhà).
-- Dòng dùng giá nhà mình ghi rõ "Giá nhà mình từng mua ở … (chỉ nhà mình thấy)", kèm giá online để so hoặc "chưa có giá online".
-- Chỉ đổi giao diện: giá nhà mình không gửi lên, không ghi vào bảng giá chung.
-- Lưu ý: giá online theo quy cách nguồn ghi (ví dụ 4x180ml), giá nhà mình theo đơn vị đã mua, nên so chỉ là tương đối.
+Branch `feat/braintree` (on `feat/nen-mua-online`). The Buy online screen gets a "Pay by card" button right under the PayPal button.
 
----
+- Backend: package `internal/braintree` (GraphQL: client token, charge with a nonce, refund; a full refund of an unsettled transaction voids it) and a fake. Orders have `provider` paypal | braintree; new routes `POST /orders/card-token`, `POST /orders/{id}/card`; the basket has `card_enabled`. Refunds go back through the gateway that charged.
+- App: Braintree Drop-in renders the card fields; card numbers never pass through Mimi's server. With the fake server (or mock build) tapping charges immediately. The order detail screen says "Paid with PayPal" or "Paid by card".
+- Deploy: `BRAINTREE_MODE` (off | fake | sandbox | live), `BRAINTREE_PUBLIC_KEY`, private key from the `braintree-private-key` secret.
+- Checks: `go test ./...` (new `internal/braintree`, `TestCardFlow`), `tsc -b`, mock build: Buy online → Pay by card → order screen Paid.
+- 3D Secure: Drop-in enables `threeDSecure`; the app creates the order first and then asks for the card so the bank verifies the order's exact amount. If the bank supports 3DS and verification fails, the app does not charge and suggests another card or PayPal.
+- Webhook: `POST /webhooks/braintree` (no token, trusted through the `bt_signature` signature). Settled, settlement declined and disputes are written to the order's `card_status` and shown on the order screen; delivery steps and Spending are unchanged. Orders are found through the `payments` book by `provider_txn_id` (new field override in `firestore.indexes.json`).
+- When enabling sandbox/live: in the Braintree Control Panel → Webhooks, add `https://<cloud-run-url>/webhooks/braintree` with the kinds Transaction Settled, Transaction Settlement Declined, Dispute Opened/Won/Lost/Accepted/Auto Accepted/Expired.
+- Missing: a real run on Braintree Sandbox once keys exist; a declined settlement or lost dispute only reports, it does not deduct from Spending yet.
 
-## 2026-11-02 · Nút "Cập nhật giá" trong Kế hoạch
+## 2026-11-03 · Online price countries: Vietnam and the US
 
-Nhánh `feat/cap-nhat-gia` (trên `feat/gia-online`). Mẹ hỏi 02/11: không phải chờ job đêm, chỉ tra các món của kế hoạch đang mở.
+Branch `feat/nuoc-vn-us`. Decided 03/11: Settings → Country (online prices) offers Vietnam and the US; Singapore stays in the system because more countries will be added later.
 
-- `POST /plan/market-prices/refresh`: tra lại giá các món của kế hoạch, cùng nguồn công khai với job. Bỏ qua món đã tra trong 24 giờ, tối đa 12 món mỗi lần, tra song song 6 món để kịp giới hạn 60 giây của Hosting, 3 lần mỗi người mỗi ngày (`quota/price-{ngày}`, tách khỏi lượt đọc hóa đơn). Mẹ chốt 24 giờ và 3 lần (02/11). Không có món nào cần tra thì không tốn lượt.
-- Nút "Cập nhật giá" dưới khối "Giá đang bán", báo "Đã tra N món, có giá M món" hoặc lỗi hết lượt. Dưới nút hiện "Hôm nay còn x/3 lần" và "Lần cập nhật gần nhất" (lưu ở `quota/price-last`, `GET /plan/market-prices` trả kèm `refresh`).
-- Kiểm tra: `go test ./internal/market ./internal/httpapi`, test emulator `TestMarketTouchedAndRefreshQuotaEmulator`, bản thử bấm nút trên iPhone 13.
+- `market.Countries` adds the US (USD; initial source book Walmart, Target, Costco, Kroger, Whole Foods), Singapore unchanged. `market.Selectable` is the list shown in Settings; a new country is one line.
+- With no country chosen, it is guessed from the time zone: US time zones → US, Asia/Singapore → SG, otherwise VN.
+- Settings accepts VN, US, SG; the Settings screen shows Vietnam and the US. People who chose Singapore before still see it.
+- Mock build: choosing the US gives fake USD prices at Walmart, Target, Costco.
+- Checks: `go test ./...` (new `TestSelectableCountries`, US cases in CountryFor and Settings), `tsc -b`, mock build with the US shows "Cheapest at Target · 1.15 USD".
 
----
+## 2026-11-03 · Notification emails in the recipient's language
 
-## 2026-11-02 · Giá online: bảng giá chung và job price-sync
+Branch `feat/thu-theo-ngon-ngu`. Decided 03/11: reminders, shop-for-me links and emails follow the language in the recipient's Settings.
 
-Nhánh `feat/gia-online`. Theo ADR-004 (mẹ duyệt 02/11): bảng giá chung chỉ từ nguồn công khai; giá trên hóa đơn của nhà nào chỉ dùng cho nhà đó.
+- Event emails (ask to buy, update, cancel, bought, could not buy, items moved) and the "running low" digest get an English version, chosen by the recipient's `settings.lang`, Vietnamese when missing.
+- In-app notifications and the shop-for-me screen already render in the viewer's language.
+- Checks: `TestEventMailLang`, `go test ./internal/notify`.
+- Note: no real email service yet (after the demo); emails are only logged.
 
-- `internal/market`: bảng giá chung, `Sync` gom món đang nằm trong Kế hoạch của mọi nhà (chỉ tên món), gộp trùng, bỏ món đã có giá trong 3 ngày, món nhiều nhà cần tra trước, tối đa `PRICE_SYNC_LIMIT` (mặc định 200) món mỗi đêm, dừng sớm khi nguồn lỗi 5 lần liền. Nguồn cắm thêm theo thứ tự ưu tiên; đối tác thêm vào trước Gemini khi có.
-- `gemini.PriceSearch`: Gemini + Google Search, chỉ nhận giá thấy trong kết quả tìm kiếm; `market.Clean` bỏ giá vô lý, link lạ, gộp trùng nơi bán.
-- Firestore `market_prices/{key}` (+ `price_history/{ngày}`), không trường nào trỏ tới người dùng. Lịch sử giữ 30 ngày (mẹ chốt), TTL `expire_at` của Firestore tự xóa.
-- `GET /plan/market-prices` và khối "Giá đang bán" ở Kế hoạch (cạnh "Ước tính theo lịch sử giá").
-- Deploy: job `mimi-job-price-sync` (60 phút), lịch 2 giờ sáng, `sa-jobs` thêm quyền Vertex AI.
-- Kiểm tra: test `market`, `gemini.parsePrices`, handler, OpenAPI; giao diện chạy trên bản thử.
-- Chưa có: mã món chuẩn (hiện khóa là tên món bỏ dấu).
-## 2026-11-02 · Quét 2 bill trong một lần
+## 2026-11-03 · Whole-receipt discounts split across lines
 
-Nhánh `feat/quet-2-bill` (dựa trên `fix/quet-hoa-don-that`).
+Branch `feat/chia-giam-gia`. Agreed 03/11: a discount on the whole receipt is split across lines in proportion to their amounts, so each item's cost later reflects the discount.
 
-- Người dùng hay để dồn vài ngày mới quét. Mẹ chốt: tối đa 2 bill mỗi lần quét, mỗi bill đọc riêng (không gộp cửa hàng, ngày, tổng tiền).
-- Màn chụp có nút "Bill tiếp": bill đang chụp được gửi đọc ngay (chạy ngầm), màn chụp mở lại cho bill 2. Góc khung camera hiện trạng thái bill 1.
-- Bấm "Xong": xem lại và lưu bill 1, rồi "Xem bill tiếp theo" để lưu bill 2. Bill 1 đọc lỗi: chọn "Đọc lại bill 1" (ảnh đã đọc được lấy từ bộ nhớ đệm) hoặc "Bỏ bill 1".
-- Mỗi bill vẫn tính 1 lượt quét như cũ. Không đổi backend.
-- Thử trên iPhone: bị hỏi quyền camera mỗi lần sang bill 2 hoặc gửi lỗi. Camera giờ mở một lần cho cả màn quét (`useCamera`), không tắt khi gửi đọc, tắt khi rời màn.
-- Thử `GEMINI_THINKING=MINIMAL`: mọi bill báo "tạm thời chưa đọc được" (AI từ chối). Script deploy giữ LOW, ghi chú không dùng MINIMAL.
-- Tạm thời (mẹ chốt): trên iPhone/iPad, nút chụp mở camera có sẵn của máy (`<input capture>`), không gọi camera trong trang nên không bị hỏi quyền. Khung hiện ảnh vừa chụp. Android giữ camera trong trang. Có app cài trên máy thì bỏ nhánh này.
-- Kiểm tra: tsc, build, chạy luồng 2 bill trên bản thử (giả lập iPhone 13, camera giả).
+- `domain.AllocateDiscount`: proportional split whose parts add up exactly to the discount (the rounding remainder goes to the line with the largest fraction); lines without a price get nothing.
+- Saving a receipt with a promotion line (negative amount): each line also stores `discount_alloc_vnd` in receipts. Total spent, savings and price history are unchanged.
+- Checks: `TestAllocateDiscount`, `TestSaveDiscounts` (12,000 VND split 7,529 + 4,471).
+- Not used yet: per-lot cost is still on hold; this data is ready for it.
 
-## 2026-11-02 · Quét hóa đơn thật báo "chụp lại" dù ảnh rõ
+## 2026-11-03 · Bilingual UI that does not overflow on small screens
 
-Nhánh `fix/quet-hoa-don-that`.
+Branch `feat/giao-dien-song-ngu`. Decided 03/11: fixed strings tuned per language, product names follow the display rules.
 
-- Thử trên mimi-1-5 với bill GO! rõ nét, app báo "Mimi chưa đọc được hóa đơn này. Chụp lại rõ hơn".
-- Nguyên nhân nghi nhiều nhất: schema gửi Gemini có `category_key` với enum chứa chuỗi rỗng, Vertex AI từ chối (400). Mọi lỗi 4xx của AI lại bị xếp thành "ảnh không đọc được".
-- Sửa: bỏ chuỗi rỗng khỏi enum; lỗi 400/403/404 từ AI thành `ai_unavailable` ("thử lại sau hoặc nhập tay"), không bảo chụp lại, không thử lại; log `receipt read` ghi thêm `cause` (lời Google trả về) để lần sau thấy ngay.
-- Nguyên nhân thật (log mới chỉ ra): Google trả 404 cho `gemini-2.5-flash` vì dòng Gemini 2.5 trên Vertex AI đã bị tắt ngày 20/10/2026. Script deploy đổi mặc định sang `gemini-3.8-flash` (thử trên mimi-1-5: 3.8, 3.7, 3.5 flash trả 200).
-- Sau khi đổi model, quét 1 ảnh được nhưng chậm; chụp 2 đến 3 ảnh thì ảnh sau báo `read_failed`. Thời gian chờ mỗi ảnh tăng từ 20 lên 40 giây (request vẫn trong 55 giây).
-- Màn chụp trên iPhone: khung camera co thành dải mỏng khi có ảnh. Video giờ phủ kín khung (vị trí tuyệt đối), khung giữ tối thiểu 40% chiều cao màn hình, màn cuộn được nếu chật.
-- Thử lại trên iPhone: khung vẫn chỉ hiện video ở một dải dưới đáy sau ảnh 1. Khung camera giờ cao cố định (44% màn hình), không đổi cỡ khi thêm ảnh hay hiện thông báo; ảnh thu nhỏ và nút không bị ép bẹp; lời dặn ẩn sau ảnh đầu để nút "Xong" vẫn trong màn hình. Gửi lỗi thì camera tự bật lại thay vì để khung đen.
-- Gemini 3.x mặc định "suy nghĩ" trước khi trả lời, làm đọc bill chậm. Thêm `GEMINI_THINKING` (mặc định `LOW`; đặt rỗng để model tự chọn).
-- Kiểm tra: `TestSchemaEnumsHaveNoEmptyValue`, `TestClassify`, test service mới; chạy lại trên mimi-1-5 với bill thật.
+- The English Home tab and tile "Shopping List" became "Plans" (matches the Vietnamese, no line break).
+- Shop-for-me screen (English, 320px): "Add to Google Calendar" and the two bottom buttons wrap instead of widening the screen; long item names break.
+- Order history (both languages, 320px): the search field shrinks, the Filter button keeps its size.
+- Product names in lists (Items, Plans, shopping): up to 2 lines then "…" (Items used to be 1 line); detail screens show the full name.
+- New automated test `e2e/layout.spec.ts`: opens 13 main screens in Vietnamese and English at 320px and fails if any overflows horizontally (runs in CI with the demo test). Removing the CSS fix makes the test fail, verified.
 
-## 2026-11-02 · Bật App Check (reCAPTCHA Enterprise)
+## 2026-11-03 · Item names translated to the app language, original receipt name kept for reference
 
-Nhánh `deploy/app-check`, xếp chồng lên PR #36.
+Branch `feat/dich-ten-mon`. Decided 03/11.
 
-- `deploy/appcheck.sh <project>`: bật API, tạo khóa reCAPTCHA `mimi-web` cho `web.app` và `firebaseapp.com`, đăng ký khóa với App Check của app web, build lại frontend có `VITE_RECAPTCHA_ENTERPRISE_KEY` và đưa lên Hosting. Máy chủ chưa bắt buộc.
-- `deploy/appcheck.sh <project> on`: máy chủ bắt buộc App Check (`APP_CHECK_REQUIRED=true`). `off` để quay lại.
-- `deploy/cloudshell-setup.sh` chạy lại vẫn giữ App Check đang bật hay tắt, và tự thêm khóa reCAPTCHA vào frontend nếu đã có.
-- Kiểm tra: `bash -n`; chạy thật trên mimi-1-5 rồi thử đăng nhập, lưu hóa đơn trước khi `on`.
-- Còn thiếu: `MIMI_ENV=prod` chờ có nhà cung cấp email.
+- When scanning, the app sends the current language (`lang`, previously ignored by the AI). If the receipt is in another language the AI also returns `name_translated` in the same read (about 40 characters, brand kept), no extra call.
+- Server: for lines with a translation, `name` is the translated name and `original_name` the normalized receipt name; `raw_name` is still the verbatim printed text. `original_name` is stored in receipts and returned in Order history details. Readings are cached per photo + language.
+- App: the receipt review screen and Order history details show the translated name with the receipt name in small text below. Same-language receipts show one line as before.
+- Checks: new cases in `TestRead` (lines with/without translation), `go test ./internal/receipt ./internal/history ./internal/httpapi`, `tsc -b`, Playwright in English.
+- Not done: item names in Items still come from the receipt; receipts saved earlier have no translation.
 
-## 2026-11-02 · Lệnh dựng và deploy bản demo từ Cloud Shell
+## 2026-11-03 · Display currency per person (VND, USD)
 
-- `deploy/cloudshell-setup.sh <project-id>`: tạo tài khoản dịch vụ (sa-api, sa-jobs, sa-scheduler) và cấp quyền, deploy `mimi-api` lên Cloud Run từ mã nguồn, tạo các job (fx-sync, cleanup, migrate, seed-demo), lịch chạy fx-sync 06:00 và cleanup 03:00, lấy cấu hình web Firebase qua API (không commit khóa), build frontend và đưa rules, index, Hosting lên Firebase.
-- `backend/firebase.json` để `firebase deploy --only firestore` dùng đúng rules và index.
-- Bản demo chạy `MIMI_ENV=dev`: thư chỉ ghi log, App Check tắt. Bật thật khi đã chọn dịch vụ email và cấu hình reCAPTCHA Enterprise.
+Branch `feat/tien-te-hien-thi`. Decided 03/11: each person picks a display currency, VND and USD for now; amounts convert at the rate of the purchase date.
 
-### Cách kiểm tra
-- `bash -n deploy/cloudshell-setup.sh` qua. Chạy thật trên project `mimi-1-5`.
+- Settings › Language & region: the Currency field offers VND or USD, stored on the account (`settings.currency`). The note now says language and currency are chosen separately.
+- Server: `GET /fx/rates?currency=USD&from&to` returns daily rates (plus the latest date before `from`), sharing the index with `Store.Rate`. Amounts are still stored in VND; no data changes.
+- App (`lib/money.ts`, `app/MoneySync.tsx`): loads 800 days of USD rates, cached on the device; `formatVnd(amount, date)` converts at the purchase date, using the latest earlier date when a day has no rate.
+  - By purchase date: Order history (each receipt, each line), item price history, last / lowest purchase price.
+  - Monthly totals (Spending book): past months at the last day's rate (fixed), this month at today's rate.
+  - Current prices, plans, forecasts: today's rate.
+- After saving settings the app updates its cached `/me` immediately; on startup it only trusts `/me` freshly loaded from the server (the IndexedDB copy may be stale).
+- Checks: `go test ./internal/httpapi ./internal/user` (new `TestFXRates`), emulator test `TestRateHistoryEmulator`, `tsc -b`, Playwright switching to USD: Home 1,284,000 VND → US$50.46, Spending book and History follow.
+- Not done: money inputs (edit price, recurring bills) are still in VND.
 
----
+## 2026-11-03 · Language per account, new users follow the phone language
 
-## 2026-11-02 · Test tự động cho kịch bản demo
+Branch `feat/ngon-ngu-theo-tai-khoan`. Decided 03/11: one app language, stored per account; new users follow the device language.
 
-- Thêm test Playwright `frontend/e2e/demo.spec.ts` chạy kịch bản demo trên bản thử: đăng nhập, quét bill, xem lại và lưu, Đồ dùng (Cần mua ngay, Sắp hết, Dầu gội còn 5 ngày), Sổ chi tiêu (tổng tháng, nhãn danh mục), Kế hoạch (gợi ý mua, dự kiến chi, ba cách mua với Mimi đang khóa).
-- CI chạy test này sau bước build. Khi lỗi thì tải được báo cáo `playwright-report`.
-- Lỗi test bắt được: bản thử báo "Unknown field" khi lưu hóa đơn, vì danh sách trường của backend giả thiếu `plans` và `price_source`. Đã sửa, bây giờ lưu hóa đơn trên bản thử chạy lại được.
+- New users: a phone set to Vietnamese opens in Vietnamese, otherwise English (previously always Vietnamese).
+- The VI/EN switch on the sign-in screen used to be the "receipt translation language" and was not wired to anything; it is now the app language and switches immediately.
+- After sign-in (`app/LangSync.tsx`): an account without a language gets the current one; an account with a different language switches the app to the account's (signing in on a new device keeps the right language). Opening with `?ui=` wins and is written to the account.
+- Server: new accounts no longer default to `lang: vi`; the API describes `lang` as the account language (UI, translated item names, reminders, email).
+- Checks: Playwright with vi-VN, en-US, fr-FR devices gets the right language and the VI/EN switch works; `go test ./internal/user ./internal/httpapi`, `tsc -b`.
 
-### Cách kiểm tra
-- `npm run build && npm run test:e2e` qua (trên máy có sẵn Chromium thì đặt `PW_CHROMIUM_PATH`).
+## 2026-11-03 · A day's settled exchange rate is never overwritten
 
----
+Branch `feat/ty-gia-khong-ghi-de`. Decided 03/11: rates are fetched once a day, an existing day is kept, a missing day uses the latest earlier rate.
 
-## 2026-11-02 · Danh mục chi tiêu một nguồn (V2)
+- `fsstore.SaveRates` uses Create instead of Set: rerunning fx-sync on the same day does not change the stored rate, so receipts converted at that date always give the same number.
+- "A missing day uses the latest earlier rate" was already correct (`Store.Rate`); fx-sync still runs at 6 AM daily.
+- Checks: new emulator test `TestSaveRatesKeepsFirstOfDayEmulator` (two writes on the same day, the first one is read back).
 
-- 27 danh mục chi tiêu (khóa và nhãn tiếng Việt, tiếng Anh) cùng hai danh mục hệ thống `hoa-don-dinh-ky`, `chua-phan-loai` nay nằm ở một file: `backend/internal/taxonomy/categories.json`.
-- Backend đọc danh sách cho AI từ file này (`taxonomy.SpendingKeys`), bỏ danh sách "KHÓA TẠM" trong `cmd/mimi`. Hai danh mục hệ thống dùng hằng số thay cho chuỗi viết tay.
-- Frontend lấy nhãn từ bản chép `frontend/src/i18n/categories.json`, bỏ hai bảng nhãn lặp trong `vi.ts` và `en.ts`. Chữ hiển thị không đổi.
-- Thêm hoặc đổi danh mục: sửa file backend rồi chép sang frontend. Test sẽ báo nếu quên chép.
+## 2026-11-03 · Fixed household code with a Change code button
 
-### Cách kiểm tra
-- `go test ./...` qua; test mới `TestSpendingKeys`, `TestSpendingByParentKnown` (danh mục mặc định theo nhóm cha đều có thật), `TestCategoriesFrontendCopy` (hai file giống hệt).
-- Frontend `tsc -b` và `npm run build` qua.
+Branch `feat/ma-nha-co-dinh`. Decided 03/11: each household has one fixed code, used like a household ID; the owner has a "Change code" button if it leaks.
 
----
+- Server: household codes no longer expire after 48 hours. `expires_at` is removed from the API; joining only checks the code and that the household has fewer than 8 people. The cleanup job no longer removes invite codes; existing codes (even with an old `invite_expires_at`) keep working.
+- `POST /households/invites` now means "create or change the code": the old code stops working, current members are not affected.
+- Settings → Members: without a code, "Invite members" creates one; with a code, it shows "Fixed code, used as the household ID", "Copy code" and "Change code" (tap twice to confirm).
+- Checks: `go test ./...`, updated cleanup emulator test (old codes are not removed), `tsc`, build, mock build code change on iPhone 13.
 
-## 2026-11-02 · Dữ liệu mẫu cho buổi demo (V5)
+## 2026-11-02 · Add a plan to the calendar (one time)
 
-- `mimi job seed-demo` ghi 7 hóa đơn mẫu của nhà chị Lan vào tài khoản demo (`DEMO_UID`): Co.opmart, Bách Hóa Xanh, WinMart trong khoảng 5 tuần, tính lùi từ ngày chạy.
-- Hóa đơn đi qua đúng đường lưu thật nên Đồ dùng, dự đoán ngày hết, Sổ chi tiêu, lịch sử giá đều có số liệu như khi quét bill.
-- Lịch mua được chọn để ngày demo khớp kịch bản cảnh 3a: Sữa tươi còn khoảng 2 ngày, Trứng gà sắp hết, Dầu gội còn khoảng 5 ngày. Giá chênh nhẹ giữa các cửa hàng để màn so sánh giá có nơi rẻ hơn.
-- Không còn ngày cố định 16/10 ở đâu nữa (bản chạy thử trên máy đã dùng ngày thật từ trước).
-- README: cách chạy job, và bảng lịch cho các job `digest`, `fx-sync`, `cleanup`.
+Branch `feat/them-vao-lich`. ADR-004 Calendar section: create the event once, no Google Calendar account link, no later edits.
 
-### Cách kiểm tra
-- `go vet`, `go test ./...` qua; test mới `TestSeedDatesFollowToday`, `TestDemoSeedEmulator` (lưu thật trên emulator, kiểm tra dự đoán Sữa tươi và chạy lại không ghi trùng).
-- `TestSeedLinesReachInventory` chạy qua service lưu hóa đơn thật: mọi dòng demo đều đủ danh mục, nhóm và khối lượng để vào tồn kho. Test này bắt được job thiếu danh sách danh mục (mọi dòng bị coi là chưa phân loại) và rau, chuối, bánh quy thiếu khối lượng.
+- `lib/calendar.ts`: a prefilled Google Calendar link (title, time, store, item list, Vietnam time zone, 1 hour long; all day if no time).
+- Plan details: once a shopping date is set, a "Add to Google Calendar" button appears, with a reminder to add it again if the time changes.
+- Checks: tsc, build; in the mock build the link opens on 04/11 09:30 to 10:30.
+- Removed the "iPhone Calendar" button (.ics file): on iPhone the file is only downloaded and does not open Calendar, even in Safari (tested 02/11). iPhone users use the Google Calendar button.
+- Shop-for-me screen: the helper also gets "Add to Google Calendar" under the summary when the plan has a date (title, time, store, items from the original plan). The button lives in `components/AddToCalendar.tsx`.
 
----
+## 2026-11-02 · Price scanning per country and source book
 
-## 2026-11-02 · Job fx-sync hằng ngày: tỷ giá cho hóa đơn ngoại tệ (Đợt 4)
+Branch `feat/gia-theo-nuoc` (on `feat/gia-nha-minh`). Decided 02/11. Full rules: `docs/mimi15/price-rules.md`.
 
-- `mimi job fx-sync` lấy tỷ giá mỗi ngày từ open.er-api.com (miễn phí, không cần khóa) và ghi `fx_rates/{ngoại tệ}_{ngày}` cho 12 ngoại tệ hay gặp (USD, EUR, JPY, KRW, CNY, THB, SGD, GBP, AUD, TWD, HKD, MYR).
-- Mỗi tỷ giá ghi rõ nguồn và lúc lấy; hóa đơn ngoại tệ dùng tỷ giá gần nhất không sau ngày mua, như đã thiết kế. Trước đây chưa có job này nên hóa đơn ngoại tệ không quy đổi được.
-- Tỷ giá tính bằng số hữu tỉ từ chuỗi gốc, không qua số thực, lưu 4 chữ số thập phân.
-- Nguồn lỗi hoặc thiếu VND thì job báo lỗi, không ghi gì; thiếu một ngoại tệ thì bỏ qua ngoại tệ đó.
-
-### Cách kiểm tra
-- `go vet`, `go test ./...` qua; test mới `TestSyncFromERAPI`, `TestSyncRejectsBadTable` (máy chủ giả), `TestSaveRatesThenRateEmulator`.
-
----
-
-## 2026-11-02 · Job cleanup hằng ngày (Đợt 4)
-
-- `mimi job cleanup` (Cloud Scheduler gọi mỗi ngày) giờ chạy thật thay vì báo "chưa làm":
-  - Gỡ mã mời đã hết hạn khỏi nhà. Chủ nhà vừa tạo mã mới trong lúc job chạy thì bỏ qua, không gỡ nhầm.
-  - Xóa thông báo trong app quá 90 ngày (màn Thông báo chỉ hiện 30 ngày gần nhất).
-- Thông báo mới có `expire_at` = lúc tạo + 90 ngày, `firestore.indexes.json` thêm TTL cho `events`; job dọn nốt thông báo cũ chưa có trường này.
-- Bộ đếm hạn mức, bản nháp hóa đơn, chống gửi trùng, bộ đếm giới hạn vẫn do TTL của Firestore tự xóa.
-- Rà lại index: mọi truy vấn nhiều điều kiện đều đã có index, không cần thêm.
-
-### Cách kiểm tra
-- `go vet`, `go test ./...` qua; test mới `TestCleanupEmulator` chạy trong job emulator của CI.
+- Settings has "Country (online prices)": Vietnam, Singapore. If not chosen, guessed from the time zone (Asia/Singapore → Singapore).
+- The shared price table is split by country: key `market_prices/{country}_{item}` (for example `vn_sua-tuoi`). Prices outside Vietnam store the original amount (`local`, `currency`) and convert to VND with the fx-sync rate; with no rate the price is dropped, never guessed. Unreasonable prices are checked in each country's currency.
+- The AI is asked about up to 5 items of the same country and category at once (nightly job and the Update prices button).
+- Source book `price_sources/{country}_{site}`: stores category links and search URL patterns, never per-product links. Next time those links are given to the AI first (URL context), Google Search only when missing. A site enters the book after giving prices twice; two failed page reads in a row mark it, fall back to Google, and retry a month later.
+- Shopee and Lazada only accept official stores (Mall, Official).
+- Singapore price rows also show the original amount, for example "1.49 SGD".
+- Note: old price rows (keys without a country) are no longer used; the nightly job looks them up again. Gemini reading pages together with Google Search was not yet tried on real Vertex; on error it retries with Google only.
+- Checks: `go test -race ./...` (new tests for SGD Normalize, batches, source book, AI questions), emulator tests `TestPriceSourcesEmulator`, `TestWantedItemsCountryEmulator`; mock build with Singapore shows SGD prices.
 
 ---
 
-## 2026-11-02 · Xóa tài khoản, đăng nhập lại để xác nhận (B10)
+## 2026-11-02 · Best price: online prices vs what the household paid before
 
-- Cài đặt → Quyền riêng tư & bảo mật có mục Xóa tài khoản. Bấm Xóa vĩnh viễn: nếu mẹ chưa đăng nhập lại trong 5 phút, Mimi mời đăng nhập lại (Google, hoặc link gửi về email rồi quay lại đúng trang này), sau đó mẹ bấm Xóa vĩnh viễn lần nữa.
-- App không dùng mật khẩu, nên "nhập lại mật khẩu" ở đây là đăng nhập lại. Máy chủ kiểm tra token chưa bị thu hồi và thời điểm đăng nhập (`auth_time`) trong 5 phút; không thì trả 403 `reauth_required` (không phải 401, để app không tự đăng xuất).
-- Máy chủ xóa theo thứ tự: chủ nhà thì mời từng người nhà ra (vòng mua hộ còn mở bị hủy, món trả về kế hoạch người nhờ) rồi xóa nhà; thành viên thì rời nhà. Sau đó xóa toàn bộ `users/{uid}`, rồi xóa tài khoản đăng nhập sau cùng. Lỗi giữa chừng thì gọi lại sẽ chạy tiếp.
-- Món mẹ đã mua hộ người nhà nằm trong sổ của họ nên vẫn giữ.
-- Xóa xong, app xóa dữ liệu trên máy và về màn Chào mừng.
+Branch `feat/gia-nha-minh` (on `feat/cap-nhat-gia`). Decided 02/11: each account has its own price history; if the online price is 0 (missing) or higher than what the household paid before, the purchase-history price is used.
 
-### Cách kiểm tra
-- `go vet`, `go test ./...` qua; test mới `TestDeleteOwnerDissolvesHousehold`, `TestDeleteMemberOnlyLeaves`, `TestDeleteResumesAndStopsBeforeAuth`, `TestDeleteMeNeedsRecentSignIn`, `TestEraseUserEmulator` (chạy khi có emulator).
-- `npm run build` qua; chạy thử chế độ mẫu: bấm xóa thì được mời đăng nhập lại, đăng nhập lại rồi xóa thì về màn Chào mừng, không lỗi console.
-- Chưa thử với Firebase thật (chờ dựng dự án Firebase ở bước 13).
+- The "Current prices" block is renamed "Best price". Each item takes the lower of the cheapest online price and the household's own past price (`unit_price`, `best_store` in Plans, read from the household's own receipts).
+- Rows using the household's price say "What your household paid at … (only your household sees this)", with the online price for comparison or "no online price yet".
+- UI only: the household's price is never uploaded or written to the shared price table.
+- Note: online prices follow the source's pack size (for example 4x180ml), household prices follow the purchased unit, so the comparison is approximate.
 
 ---
 
-## 2026-11-02 · Đọc giá nhiều món cùng lúc (A9)
+## 2026-11-02 · "Update prices" button in Plans
 
-- Trước đây máy chủ đọc giá gần nhất và lịch sử giá lần lượt từng món: giỏ 20 món là 20 lượt đọc Firestore nối nhau, màn so sánh giá và giá ước tính chậm theo số món.
-- Giờ các lượt đọc chạy song song, tối đa 8 lượt cùng lúc; giỏ 20 món chỉ mất khoảng thời gian của 3 lượt. Món trùng trong danh sách chỉ đọc một lần.
-- Áp dụng cho giá theo nơi mua (Giỏ, Giá tốt, ô Trang chủ, giá ước tính khi đi mua) và lịch sử giá 90 ngày. Kết quả giữ nguyên thứ tự như trước.
+Branch `feat/cap-nhat-gia` (on `feat/gia-online`). Asked 02/11: no waiting for the nightly job, only the items of the open plan are looked up.
 
-### Cách kiểm tra
-- `go vet`, `go test -race ./...` qua; test mới `TestEachGroupParallel`.
-
----
-
-## 2026-11-02 · Giới hạn số lần ghi dùng chung giữa các máy chủ (A5)
-
-- Trước đây mỗi máy chủ (instance Cloud Run) tự đếm 60 thao tác ghi mỗi phút cho mỗi người. Chạy 3 instance thì một người ghi được tới 180 lần.
-- Giờ bộ đếm nằm trên Firestore (`users/{uid}/rate/{phút}`), mọi instance cùng đọc ghi trong một transaction, nên tổng vẫn là 60.
-- Bộ đếm tại chỗ vẫn chạy trước để chặn ngay lượt vượt rõ ràng, không tốn lượt ghi Firestore. Firestore lỗi thì không chặn người dùng, bộ đếm tại chỗ vẫn giữ giới hạn.
-- `firestore.indexes.json` thêm TTL cho `rate.expire_at` (10 phút sau phút đếm). Lúc deploy cần `firebase deploy --only firestore:indexes` để bật TTL.
-
-### Cách kiểm tra
-- `go vet`, `go test ./...` qua; test mới `TestAllowWriteSharedAcrossInstances`, `TestRateLimiterSharedEmulator` (chạy khi có emulator).
+- `POST /plan/market-prices/refresh`: looks up prices for the plan's items from the same public sources as the job. Skips items looked up in the last 24 hours, at most 12 items per call, 6 in parallel to fit Hosting's 60-second limit, 3 times per person per day (`quota/price-{date}`, separate from receipt reads). Decided 24 hours and 3 times (02/11). If nothing needs a lookup, no quota is spent.
+- "Update prices" button under "Current prices", reporting "Looked up N items, M with prices" or a quota error. Below the button: "x/3 left today" and "Last updated" (stored in `quota/price-last`, returned by `GET /plan/market-prices` as `refresh`).
+- Checks: `go test ./internal/market ./internal/httpapi`, emulator test `TestMarketTouchedAndRefreshQuotaEmulator`, mock build on iPhone 13.
 
 ---
 
-## 2026-11-02 · Hợp đồng API: sinh kiểu từ OpenAPI, CI báo khi lệch (A3)
+## 2026-11-02 · Online prices: shared price table and the price-sync job
 
-- `frontend/src/api/schema.d.ts` sinh từ `backend/api/openapi.yaml` (`npm run gen:api`) và được commit. CI chạy lại lệnh này; file sinh ra khác bản đã commit thì CI đỏ.
-- `frontend/src/api/contract.ts`: lúc build, so tên trường của 22 kiểu viết tay trong `types.ts` với OpenAPI. Thiếu hay thừa một trường thì `tsc` báo đúng kiểu và tên trường.
-- Backend có test `TestOpenAPIMatchesRoutes`: mọi route trên máy chủ phải có trong OpenAPI và ngược lại.
-- Ba thứ tìm ra khi bật kiểm tra:
-  - `openapi.yaml` bị hỏng từ đợt trước (mất dòng tên `Item`, khóa trùng), nên `gen:api` không chạy được. Đã sửa.
-  - OpenAPI thiếu trường máy chủ vẫn gửi: `Cart.plan_id`, `Cart.phase`, `Assignment.trip`, `BasketPrices.window_days`, `Stock.parts`. Đã thêm.
-  - App thiếu kiểu cho `HomeSummary.receipt_count`, `Item.interval_days`, `PlanPrices.sale_offers`; OpenAPI ghi `GET /ready` mà máy chủ chưa phục vụ. Đã thêm.
-- Chưa làm: xếp lại thư mục frontend theo tính năng, và thay hẳn `types.ts` bằng kiểu sinh ra. Cần OpenAPI ghi đủ `required` trước, làm sau.
+Branch `feat/gia-online`. Per ADR-004 (approved 02/11): the shared price table only uses public sources; prices on a household's receipts are only used for that household.
 
-### Cách kiểm tra
-- `go vet`, `go test ./...` qua; `npm run gen:api` chạy hai lần ra cùng file; `npm run build` qua. Thử đổi tên một trường trong `types.ts` thì `tsc` báo lỗi tại `contract.ts`.
+- `internal/market`: shared price table; `Sync` collects items currently in every household's Plans (names only), deduplicates, skips items priced in the last 3 days, looks up items needed by many households first, at most `PRICE_SYNC_LIMIT` (default 200) items per night, stops early after 5 source errors in a row. Sources plug in by priority; partners go before Gemini when available.
+- `gemini.PriceSearch`: Gemini + Google Search, only accepts prices seen in search results; `market.Clean` drops unreasonable prices and odd links, merges duplicate sellers.
+- Firestore `market_prices/{key}` (+ `price_history/{date}`), no field points to a user. History kept 30 days, deleted by Firestore TTL `expire_at`.
+- `GET /plan/market-prices` and the "Current prices" block in Plans (next to "Estimate from price history").
+- Deploy: job `mimi-job-price-sync` (60 minutes), scheduled at 2 AM, `sa-jobs` gets Vertex AI permission.
+- Checks: tests for `market`, `gemini.parsePrices`, handler, OpenAPI; UI runs in the mock build.
+- Missing: canonical item codes (the key is the item name without diacritics).
 
----
+## 2026-11-02 · Scanning 2 receipts at once
 
-## 2026-11-02 · Tìm tên món không phân biệt cách gõ dấu (A2)
+Branch `feat/quet-2-bill` (on `fix/quet-hoa-don-that`).
 
-- Cùng chữ "ầ" có thể đến ở hai dạng: một ký tự (bàn phím điện thoại) hoặc "a" kèm dấu rời (dán từ máy Mac, chữ AI đọc từ ảnh). Trước đây hai dạng nhìn giống nhau nhưng máy chủ coi là khác nhau.
-- Máy chủ đưa mọi chữ gửi lên (tên món, tên kế hoạch, ghi chú, tên gọi người nhà) về một dạng chuẩn (NFC) trước khi lưu. Tên món AI đọc từ hóa đơn cũng vậy.
-- Tìm không dấu tách hẳn dấu ra rồi bỏ, nên "dau goi" khớp "Dầu gội" ở cả hai dạng; dữ liệu cũ đã lưu ở dạng dấu rời vẫn tìm ra.
+- People often save receipts for a few days before scanning. Decision: at most 2 receipts per scan, each read separately (store, date and total are never merged).
+- The capture screen has a "Next receipt" button: the current receipt is sent for reading right away (in the background) and the capture screen reopens for receipt 2. The corner of the camera frame shows receipt 1's status.
+- "Done": review and save receipt 1, then "See next receipt" to save receipt 2. If receipt 1 fails: "Read receipt 1 again" (photos already read come from the cache) or "Drop receipt 1".
+- Each receipt still counts as one scan. No backend change.
+- On iPhone: camera permission was asked every time for receipt 2 or after a failed send. The camera now opens once for the whole scan screen (`useCamera`), stays on while sending, and turns off when leaving.
+- Tried `GEMINI_THINKING=MINIMAL`: every receipt reported "temporarily unreadable" (the AI refused). The deploy script keeps LOW, with a note not to use MINIMAL.
+- Temporary (decided): on iPhone/iPad the capture button opens the device's own camera (`<input capture>`), not the in-page camera, so no permission prompt. The frame shows the photo just taken. Android keeps the in-page camera. Drop this branch once there is an installed app.
+- Checks: tsc, build, the 2-receipt flow in the mock build (iPhone 13 emulation, fake camera).
 
-### Cách kiểm tra
-- `go vet`, `go test ./...` qua; test mới `TestNFCAndFoldDecomposed`, `TestDecodeJSONNormalizesNFC`.
+## 2026-11-02 · Real receipt scans asked to "retake" clear photos
 
----
+Branch `fix/quet-hoa-don-that`.
 
-## 2026-11-02 · Báo khi hai máy cùng sửa một kế hoạch (A1)
+- On mimi-1-5 with a sharp GO! receipt, the app said "Mimi couldn't read this receipt. Take a clearer photo".
+- Most likely cause: the schema sent to Gemini had `category_key` with an enum containing an empty string, which Vertex AI rejects (400). Every 4xx AI error was then classified as "unreadable photo".
+- Fix: remove the empty string from the enum; AI errors 400/403/404 become `ai_unavailable` ("try again later or enter manually"), no retake advice and no retry; the `receipt read` log also records `cause` (Google's message).
+- Actual cause (shown by the new log): Google returned 404 for `gemini-2.5-flash` because the Gemini 2.5 line on Vertex AI was retired on 20/10/2026. The deploy script defaults to `gemini-3.8-flash` (tried on mimi-1-5: 3.8, 3.7, 3.5 flash return 200).
+- After the model change, 1 photo worked but slowly; with 2 to 3 photos the later ones failed with `read_failed`. The wait per photo went from 20 to 40 seconds (the request still fits in 55 seconds).
+- Capture screen on iPhone: the camera frame shrank to a thin strip once there were photos. The video now fills the frame (absolute position), the frame keeps at least 40% of the screen height, and the screen scrolls when tight.
+- Retest on iPhone: the frame still showed video in a strip at the bottom after photo 1. The camera frame now has a fixed height (44% of the screen) that does not change when photos or messages appear; thumbnails and buttons are not squeezed; the hint hides after the first photo so "Done" stays on screen. After a failed send the camera restarts instead of leaving a black frame.
+- Gemini 3.x "thinks" before answering by default, which slows receipt reading. Added `GEMINI_THINKING` (default `LOW`; empty lets the model choose).
+- Checks: `TestSchemaEnumsHaveNoEmptyValue`, `TestClassify`, new service tests; rerun on mimi-1-5 with real receipts.
 
-- Mỗi kế hoạch có số phiên bản `rev` (lưu ở `plan_rev`), tăng mỗi lần lưu ngày, giờ, ghi chú.
-- App gửi kèm `base_rev` là số đã đọc. Máy khác đã lưu trước thì máy chủ trả 409 "Kế hoạch vừa được sửa trên máy khác…", không ghi đè; app tự tải lại bản mới để mẹ xem rồi sửa lại.
-- Kiểm tra và ghi nằm trong một transaction Firestore, nên hai máy bấm lưu cùng lúc cũng chỉ một máy thắng.
-- Bản app cũ không gửi `base_rev` vẫn lưu được như trước. Sửa từng món (số lượng, ưu tiên) vẫn lưu theo lần ghi sau cùng.
-- OpenAPI: `PlanState` thêm `buy_minute`, `reconciled_on`, `rev`, `base_rev`; `PUT /plan/state` có 409 và tham số `plan_id`.
+## 2026-11-02 · App Check enabled (reCAPTCHA Enterprise)
 
-### Cách kiểm tra
-- `go vet`, `go test ./...` qua; test mới `TestSetStateRevConflict` và `TestSetStateRevEmulator` (chạy khi có emulator).
-- `npm run build` qua; chạy thử chế độ mẫu: lưu kế hoạch hai lần liền không báo nhầm, dữ liệu cũ trên máy thì hiện câu báo xung đột và tải lại.
+Branch `deploy/app-check`, stacked on PR #36.
 
----
+- `deploy/appcheck.sh <project>`: enables the API, creates the reCAPTCHA key `mimi-web` for `web.app` and `firebaseapp.com`, registers the key with App Check for the web app, rebuilds the frontend with `VITE_RECAPTCHA_ENTERPRISE_KEY` and deploys Hosting. The server does not require it yet.
+- `deploy/appcheck.sh <project> on`: the server requires App Check (`APP_CHECK_REQUIRED=true`). `off` turns it back off.
+- Rerunning `deploy/cloudshell-setup.sh` keeps App Check on or off as it was, and adds the reCAPTCHA key to the frontend if it exists.
+- Checks: `bash -n`; run for real on mimi-1-5, then test sign-in and saving a receipt before `on`.
+- Missing: `MIMI_ENV=prod` waits for an email provider.
 
-## 2026-11-02 · Rà màn đang tải và báo lỗi ở mọi màn (A10)
+## 2026-11-02 · Command to build and deploy the demo from Cloud Shell
 
-- Thêm `LoadState` dùng chung: lần tải đầu hiện "Đang tải"; lỗi mà chưa có dữ liệu thì báo đúng lý do (mất mạng, mạng chậm, lỗi máy chủ) kèm nút Thử lại; đang có dữ liệu đã lưu thì không che màn.
-- Các chỗ đã sửa:
-  - Chi tiết hóa đơn (4d): hóa đơn không còn hoặc lỗi thì trước đây quay "Đang tải" mãi, giờ báo "Mục này không còn nữa" hoặc lỗi kèm Thử lại.
-  - Lịch sử mua hàng (4c), danh sách kế hoạch, chi tiết kế hoạch, lịch sử giá trong Chi tiết món: thêm báo lỗi và Thử lại (trước đây lỗi trông như danh sách trống).
-  - Màn đi mua hộ: mất mạng không còn báo nhầm "Lần nhờ mua này không còn nữa".
-  - Sổ chi tiêu, phần Sắp chi: lỗi tải không còn hiện 0đ như thể chưa có khoản nào.
-  - Chi tiết khoản định kỳ: phân biệt "không còn" với lỗi tải.
-  - Trang chủ: không tải được số liệu thì báo một dòng kèm Thử lại, các ô vẫn bấm được.
-- Các màn khác (Đồ dùng, Thông báo, Quét, Cài đặt, Online) đã có đủ trạng thái tải và lỗi.
+- `deploy/cloudshell-setup.sh <project-id>`: creates service accounts (sa-api, sa-jobs, sa-scheduler) and grants permissions, deploys `mimi-api` to Cloud Run from source, creates the jobs (fx-sync, cleanup, migrate, seed-demo), schedules fx-sync at 06:00 and cleanup at 03:00, gets the Firebase web config through the API (no committed keys), builds the frontend and deploys rules, indexes and Hosting to Firebase.
+- `backend/firebase.json` so `firebase deploy --only firestore` uses the right rules and indexes.
+- The demo runs `MIMI_ENV=dev`: emails are only logged, App Check off. Turned on once an email service and reCAPTCHA Enterprise are configured.
 
-### Cách kiểm tra
-- `tsc`, `npm run build` qua; chạy thử ở chế độ mẫu các màn Trang chủ, Kế hoạch, Lịch sử, Chi tiết hóa đơn không tồn tại, Đồ dùng, Thông báo, không có lỗi trên console.
-
----
-
-## 2026-11-02 · Thông báo trong nhà qua hàng đợi, có thử lại (B9)
-
-- Mẹ gửi, cập nhật hay hủy kế hoạch thì người mua nhận thông báo; người mua bấm "Mua hàng xong" hay từ chối thì mẹ nhận thông báo; món chưa mua sang kế hoạch mới cũng báo mẹ.
-- Mỗi thông báo được ghi trong cùng một lần lưu với thay đổi (`users/{uid}/events`), nên không mất kể cả khi gửi thư lỗi. Màn Thông báo hiện chúng ở đầu, chưa đọc thì đậm, bấm vào mở đúng kế hoạch hoặc lần đi mua và đánh dấu đã đọc.
-- Có cấu hình hàng đợi Cloud Tasks `notify` thì máy chủ đẩy task cho `mimi-worker` gửi thư: lỗi tạm thời thì hàng đợi thử lại có giãn cách, tối đa 5 lần; bị từ chối hẳn thì dừng; task bị gửi lại không gửi thư lần hai. Người tắt nhắc nhở hoặc chưa có email thì không nhận thư, vẫn thấy trong app.
-- Thư không có giá tiền. Gửi thư thật cần nhà cung cấp email ở bước 13; hiện bản dev ghi log thay vì gửi.
-- README có mục tạo hàng đợi và cấp quyền.
-
-### Cách kiểm tra
-- `go test ./...` qua. Test mới: `TestDeliver`, `TestEventMail`, `TestTaskBody`, `TestEndEventFor`, `TestListEvents`.
-- `npm run build` qua; chạy thử màn Thông báo ở chế độ mẫu.
+### How it was checked
+- `bash -n deploy/cloudshell-setup.sh` passes. Run for real on project `mimi-1-5`.
 
 ---
 
-## 2026-11-02 · Món chưa có giá và giá ước tính (B7)
+## 2026-11-02 · Automated test for the demo script
 
-- Mỗi dòng hóa đơn ghi thêm nguồn giá `price_source`: `receipt` (in trên hóa đơn), `manual` (người đi mua tự nhập), `estimate` (ước tính), `missing` (chưa có giá). Giá trị `online` đã có chỗ trong dữ liệu, để dành cho phần quét giá online ở bước 13.
-- Đi mua hộ không có hóa đơn mà không nhập giá: lấy giá mua gần nhất của món đó, ghi "Ước tính". Món của người nhờ theo giá người nhờ từng mua, món của mình theo giá của mình.
-- Món chưa từng có giá thì để là chưa có giá: không tính 0đ vào tổng, màn Chi tiết hóa đơn hiện "chưa có giá" và đếm số món cần nhập sau.
-- Có quét hóa đơn thì không ước tính, giá theo hóa đơn.
-- Hóa đơn cũ không có `price_source`: đọc như trước.
+- New Playwright test `frontend/e2e/demo.spec.ts` runs the demo script on the mock build: sign in, scan a receipt, review and save, Items (Buy now, Running low, Shampoo 5 days left), Spending book (monthly total, category labels), Plans (suggestions, expected spend, three ways to buy with Mimi locked).
+- CI runs this test after the build. On failure the `playwright-report` can be downloaded.
+- Bug caught: the mock build said "Unknown field" when saving a receipt because the fake backend's field list lacked `plans` and `price_source`. Fixed; saving a receipt in the mock build works again.
 
-### Cách kiểm tra
-- `go test ./...` qua. Test mới: `TestCompletePriceSources`, `TestLatestUnitPrices`, "price source is validated" trong `TestSave`.
-- `npm run build` qua.
+### How it was checked
+- `npm run build && npm run test:e2e` pass (on a machine with Chromium set `PW_CHROMIUM_PATH`).
 
 ---
 
-## 2026-11-02 · Món chưa mua tự sang kế hoạch "· còn lại" (B6)
+## 2026-11-02 · One source for spending categories (V2)
 
-- Khi một kế hoạch được chốt (người mua bấm "Mua hàng xong", hoặc mẹ xác nhận hóa đơn trừ vào kế hoạch đó), món còn mở chuyển sang kế hoạch mới tên "[tên cũ] · còn lại".
-- Kế hoạch mới giữ biểu tượng và nơi mua, chưa có ngày đi mua, chưa có người mua, nằm trong danh sách của người nhờ. Món mua thiếu chỉ mang theo phần còn thiếu.
-- Mua đủ hết thì không tạo gì. Kế hoạch chính không tách vì là danh sách dùng lâu dài. Kế hoạch đứng sau chỉ nhận phần dư của hóa đơn thì chưa tính là xong.
-- Màn lưu hóa đơn báo "Đã chuyển 1 món chưa mua sang kế hoạch mới ›", bấm vào mở kế hoạch mới. Kế hoạch "Đã mua xong" xuống cuối danh sách và mờ đi.
-- Bước tách chạy ngay sau khi lưu hóa đơn. Nếu lỗi thì hóa đơn vẫn lưu, món vẫn ở kế hoạch cũ; kế hoạch cũ ghi `split_to` nên không bao giờ tách hai lần.
+- The 27 spending categories (keys and Vietnamese/English labels) and the two system categories `hoa-don-dinh-ky`, `chua-phan-loai` now live in one file: `backend/internal/taxonomy/categories.json`.
+- The backend reads the AI's list from this file (`taxonomy.SpendingKeys`), dropping the "TEMP KEYS" list in `cmd/mimi`. The two system categories use constants instead of hand-written strings.
+- The frontend takes labels from the copy `frontend/src/i18n/categories.json`, dropping the two duplicate label tables in `vi.ts` and `en.ts`. Displayed text is unchanged.
+- To add or change a category: edit the backend file, then copy it to the frontend. A test fails if the copy is forgotten.
 
-### Cách kiểm tra
-- `go test ./...` qua. Test mới: `TestRemainName`, `TestRemainLine`, `TestSplitRemainingEmulator` (chạy khi có Firestore emulator).
-- `npm run build` qua.
-
----
-
-## 2026-11-02 · Kế hoạch giữ tối đa 2 bản (B5)
-
-- Trước đây mỗi lần bấm máy bay giấy lại tạo thêm một lần nhờ mua chỉ gồm món mới, nên người mua thấy nhiều thẻ cho cùng một kế hoạch, còn món mẹ bỏ đi vẫn nằm trong bản cũ.
-- Giờ mỗi kế hoạch chỉ có hai bản: bản mẹ đang lưu và bản đã gửi người mua. Gửi lại thì ghi đè bản đã gửi:
-  - món mới thêm vào, món mẹ bỏ trả về kế hoạch, món đã mua giữ nguyên;
-  - tên và số lượng lấy theo kế hoạch hiện tại;
-  - người mua thấy "Mẹ đã cập nhật kế hoạch lúc 10:32". Món còn trong bản mới giữ dấu tick và chỗ đã sửa.
-- Đổi người mua thì bản đã gửi người cũ bị hủy, món về lại kế hoạch rồi gửi người mới. Người mua đã bấm "Mua hàng xong" thì lần gửi sau là lần nhờ mua mới.
-
-### Cách kiểm tra
-- `go test ./...` qua. Test mới: `TestAssignKeepsTwoVersions`.
-- `npm run build` qua.
+### How it was checked
+- `go test ./...` passes; new tests `TestSpendingKeys`, `TestSpendingByParentKnown` (default categories by parent group all exist), `TestCategoriesFrontendCopy` (the two files are identical).
+- Frontend `tsc -b` and `npm run build` pass.
 
 ---
 
-## 2026-11-02 · Chia hóa đơn theo từng người (B4)
+## 2026-11-02 · Sample data for the demo (V5)
 
-- Trước đây cả hóa đơn cộng vào Sổ chi tiêu của người quét, kể cả món mua hộ.
-- Giờ mỗi người chỉ cộng phần của mình. Ví dụ hóa đơn 135.000đ có 120.000đ món của chủ giỏ và 15.000đ món của Minh: sổ chủ giỏ +120.000đ, sổ Minh +15.000đ.
-- Giảm giá cả hóa đơn trừ vào phần người trả tiền. Nếu giảm giá lớn hơn phần đó, phần người được mua hộ thu nhỏ theo tỉ lệ để tổng vẫn khớp hóa đơn.
-- Sổ chi tiêu của chủ giỏ có thêm dòng "Trong đó người nhà mua hộ …" (`delegated_spent`). Danh sách cửa hàng cũng gồm các lần được mua hộ (`delegated: true`), chỉ tính tiền món của mình.
-- Tháng cũ không tự sửa lại: chỉ hóa đơn lưu từ bản này mới chia.
+- `mimi job seed-demo` writes 7 sample receipts for a demo household into the demo account (`DEMO_UID`): Co.opmart, Bach Hoa Xanh, WinMart over about 5 weeks, counted back from the run date.
+- Receipts go through the real saving path, so Items, run-out predictions, the Spending book and price history all have data, as after scanning.
+- The purchase schedule makes the demo day match scene 3a: Fresh milk about 2 days left, Eggs running low, Shampoo about 5 days left. Prices differ slightly between stores so price comparison has a cheaper option.
+- No more fixed date 16/10 anywhere.
+- README: how to run the job, and the schedule for the `digest`, `fx-sync`, `cleanup` jobs.
 
-### Cách kiểm tra
-- `go test ./...` qua. Test mới: `TestSplitSpend`, `TestSplitCategories`, `TestDelegatedRows`. Test emulator mua hộ đổi kỳ vọng: sổ Owner +70.000đ, sổ Buyer 0đ.
-- `npm run build` qua.
-
----
-
-## 2026-11-02 · Mỗi món trong hóa đơn trừ vào đúng kế hoạch của nó (B3)
-
-- Trước đây màn Xác nhận đã hiện "→ Mua đồ cho bé" cho từng món, nhưng lúc lưu chỉ gửi một kế hoạch cho cả hóa đơn. Món thuộc kế hoạch khác nên không được đánh dấu đã mua.
-- Giờ mỗi dòng gửi kèm `plans: [{plan_id, qty}]`, đúng như phần chia đang hiện: tự chia theo kế hoạch đi mua sớm nhất, hoặc kế hoạch người dùng chọn, hoặc "không trừ". Máy chủ đối chiếu từng kế hoạch theo đúng số lượng được chia.
-- Dòng hóa đơn lưu thêm ô `plans`. Chi tiết hóa đơn (4d) và Lịch sử (4c) hiện mọi kế hoạch hóa đơn đã trừ vào.
-- Hóa đơn cũ không cần chuyển dữ liệu: dòng không có `plans` vẫn đọc theo `source_plan_id` như trước.
-
-### Cách kiểm tra
-- `go test ./...` qua. Test mới: `TestPlanBuys`, cùng "per-line plans are validated and kept" trong `TestSave`.
-- `npm run build` qua.
+### How it was checked
+- `go vet`, `go test ./...` pass; new tests `TestSeedDatesFollowToday`, `TestDemoSeedEmulator` (real save on the emulator, checks the milk prediction and that a rerun does not duplicate).
+- `TestSeedLinesReachInventory` runs through the real receipt service: every demo line has a category, group and size to reach inventory. This test caught the job missing the category list (every line was treated as unclassified) and vegetables, bananas and cookies missing sizes.
 
 ---
 
-## 2026-11-02 · Số phiên bản dữ liệu và bước chuyển dữ liệu (A4)
+## 2026-11-02 · Daily fx-sync job: exchange rates for foreign-currency receipts (Phase 4)
 
-- Mỗi `users/{uid}` có ô `schema_version`. Người dùng mới được ghi phiên bản hiện tại (1). Dữ liệu cũ chưa có ô này được coi là bản 0 và được nâng lên 1 ở lần đăng nhập tới. Mỗi người chỉ có một ô số, nên dữ liệu không phình ra.
-- `internal/gcp/fsstore/migrate.go` giữ danh sách bước chuyển. Bước 1 chỉ làm mốc, không đổi dữ liệu. Các thay đổi sau này (ví dụ B3, gắn kế hoạch cho từng dòng hóa đơn) thêm bước 2, 3...
-- Bước chuyển chạy lúc đăng nhập, và chạy bằng job `mimi job migrate` cho người lâu không đăng nhập. Không bao giờ hạ phiên bản, nên quay lại bản cũ vẫn an toàn.
-- README có mục "Phiên bản dữ liệu".
+- `mimi job fx-sync` fetches daily rates from open.er-api.com (free, no key) and writes `fx_rates/{currency}_{date}` for 12 common currencies (USD, EUR, JPY, KRW, CNY, THB, SGD, GBP, AUD, TWD, HKD, MYR).
+- Each rate records its source and fetch time; foreign-currency receipts use the latest rate not after the purchase date, as designed. Before this job such receipts could not be converted.
+- Rates are computed as rationals from the original strings, never through floats, stored with 4 decimals.
+- If the source fails or lacks VND the job reports an error and writes nothing; a missing currency is skipped.
 
-### Cách kiểm tra
-- `go vet ./...`, `go test ./...` qua. Test mới: `TestMigrationsOrdered`, `TestPendingMigrations`.
-
----
-
-## 2026-11-02 · README: các bước quay lại bản cũ (A6)
-
-- `backend/README.md` thêm mục "Quay lại bản cũ": khi nào quay lại, lệnh cho Cloud Run (api, worker, job), Firebase Hosting, Firestore rules, và luật thay đổi dữ liệu để quay lại không hỏng dữ liệu.
-- Thêm lệnh chuyển traffic sang bản `canary` sau khi thử.
+### How it was checked
+- `go vet`, `go test ./...` pass; new tests `TestSyncFromERAPI`, `TestSyncRejectsBadTable` (fake server), `TestSaveRatesThenRateEmulator`.
 
 ---
 
-## 2026-11-02 · Người được nhờ báo mua xong hoặc từ chối (B2)
+## 2026-11-02 · Daily cleanup job (Phase 4)
 
-- `POST /households/shopping-assignments/{id}/complete`: ghi các món đã tick thành một hóa đơn của người mua, đi qua cùng đường lưu hóa đơn có `assignment_id`. Kết quả:
-  - Món nhờ mua đã tick thành "done" và vào tồn kho của người nhờ.
-  - Món chưa tick trả về Kế hoạch của người nhờ.
-  - Món "của mình" vào tồn kho của người mua.
-  - Chi tiêu tính cho người trả tiền.
-  - Mã hóa đơn là `run-{mã vòng}`, nên hàng đợi offline gửi lại cũng không ghi trùng.
-- Món chưa nhập giá được lưu là chưa rõ giá (A7). Không tick món nào thì vòng kết thúc ở trạng thái "mua một phần" và mọi món trả về Kế hoạch.
-- `POST /households/shopping-assignments/{id}/decline`: người được nhờ từ chối. Vòng chuyển sang trạng thái `declined`, mọi món trả về Kế hoạch của người nhờ.
-- Chỉ người được nhờ mới báo xong hoặc từ chối được. Vòng đã kết thúc thì báo `invalid_state`.
-- App gửi đủ danh sách, chỉ gồm các trường máy chủ cần.
+- `mimi job cleanup` (called daily by Cloud Scheduler) now really runs instead of reporting "not done":
+  - Removes expired invite codes from households. If the owner just created a new code while the job runs, it is skipped, not removed by mistake.
+  - Deletes in-app notifications older than 90 days (the Notifications screen only shows the last 30 days).
+- New notifications have `expire_at` = creation + 90 days; `firestore.indexes.json` adds a TTL for `events`; the job cleans up older notifications without this field.
+- Quota counters, receipt drafts, duplicate-send guards and rate-limit counters are still deleted by Firestore TTL.
+- Index review: every multi-condition query already has an index.
 
-### Cách kiểm tra
-- `go test ./...` qua. Test mới: `TestCompleteWritesReceipt`, `TestCompleteRules`, `TestDecline`.
-- `npm run build` qua.
+### How it was checked
+- `go vet`, `go test ./...` pass; new test `TestCleanupEmulator` runs in the CI emulator job.
 
 ---
 
-## 2026-11-02 · Món chưa rõ giá không bịa số, không tính 0đ (A7)
+## 2026-11-02 · Delete account, sign in again to confirm (B10)
 
-- Lưu hóa đơn (`POST /receipts`): dòng có ô giá trống được lưu là "chưa rõ giá" (giá null). Món vẫn vào tồn kho và lịch sử, nhưng không cộng vào tổng, chi tiêu tháng hay lịch sử giá. Giá có ghi mà sai dạng thì vẫn báo lỗi như cũ.
-- Màn Xác nhận hóa đơn: món chưa rõ giá hiện mờ với chữ "Chưa rõ giá", kèm dòng "n món chưa rõ giá, không tính vào tổng".
-- Chi tiết hóa đơn (4d): món chưa rõ giá hiện mờ, có ghi chú dưới tổng tiền.
+- Settings → Privacy & security has Delete account. Tapping Delete permanently: if the user has not signed in within 5 minutes, Mimi asks them to sign in again (Google, or an email link that returns to this page), then they tap Delete permanently again.
+- The app uses no passwords, so "re-enter your password" means signing in again. The server checks the token is not revoked and the sign-in time (`auth_time`) is within 5 minutes; otherwise it returns 403 `reauth_required` (not 401, so the app does not sign out by itself).
+- The server deletes in order: an owner removes each household member (open shop-for-me runs are cancelled, items go back to the requester's plan) and then deletes the household; a member leaves the household. Then all of `users/{uid}` is deleted, and the sign-in account last. If it fails midway, calling again continues.
+- Items bought for other household members stay in their books.
+- After deletion the app clears local data and returns to the Welcome screen.
 
-### Cách kiểm tra
-- `go test ./...` qua. Test mới: "blank amount is saved as unknown price" trong `TestSave`.
-- `npm run build` qua.
-
----
-
-## 2026-11-02 · Lịch sử mua hàng và Chi tiết hóa đơn chạy bằng dữ liệu thật (B1)
-
-- `GET /receipts/history` (màn 4c) trả mọi hóa đơn, mới nhất trước. Gồm hóa đơn tự lưu (tối đa 500), phần món người nhà mua hộ (gom theo hóa đơn của người mua, mã `d-...`, chỉ các món của mình) và khoản định kỳ trả tay.
-- `GET /receipts/{id}` (màn 4d) trả các món, tạm tính, giảm giá và kế hoạch đã trừ. Hóa đơn có món mua hộ thì chia phần "của người nhờ" và "của mình".
-- Người mua hộ có kèm `buyer_uid`, nên app hiện đúng tên gọi người dùng đã đặt (Anh, Bố...), không có thì hiện tên hiển thị.
-- Món chưa rõ giá có `amount` là null, không cộng vào tổng, và được đếm ở `missing_price`. App ghi "chưa có giá" thay cho 0đ. Phần làm mờ thuộc A7.
-- Chỉ đọc dữ liệu đã có (receipts, purchases, recurring_occurrences), không thêm collection hay index.
-
-### Cách kiểm tra
-- `go vet ./...`, `go test ./...` qua. Test mới: `TestHistory`, `TestDetail`.
-- `npm run build` qua. Đã chạy thử màn 4c và 4d ở chế độ mock, console không có lỗi.
+### How it was checked
+- `go vet`, `go test ./...` pass; new tests `TestDeleteOwnerDissolvesHousehold`, `TestDeleteMemberOnlyLeaves`, `TestDeleteResumesAndStopsBeforeAuth`, `TestDeleteMeNeedsRecentSignIn`, `TestEraseUserEmulator` (with the emulator).
+- `npm run build` passes; in sample mode: deleting asks to sign in again, after signing in and deleting the app returns to Welcome, no console errors.
+- Not yet tried with real Firebase.
 
 ---
 
-## 2026-11-02 · Icon kế hoạch và tên gọi người nhà lưu trên máy chủ (B11)
+## 2026-11-02 · Reading prices for many items at once (A9)
 
-- Biểu tượng của Kế hoạch lưu cùng Kế hoạch trên máy chủ (`icon` trong `GET/POST /plans`, `PATCH /plans/{id}`). Kế hoạch chính chỉ đổi được biểu tượng, lưu ở `default_plan_icon` trên users/{uid}. Máy chủ chỉ nhận 6 khóa trong bộ biểu tượng chung của app: bag, family, kid, gift, home, food.
-- Tên gọi người nhà (Anh, Chị, Bố...) lưu trong `settings.relations` theo uid, riêng cho từng tài khoản. `PUT /settings {relations: {uid: "anh"}}` chỉ gửi phần đổi, `""` là xóa, tối đa 50 tên.
-- App không còn giữ hai thứ này trên máy, nên đăng xuất rồi đăng nhập lại, hoặc đổi máy, vẫn còn nguyên. Đây là phần sửa cho lỗi đăng xuất làm mất icon và tên gọi (từ PR #7).
+- The server used to read the latest price and price history one item at a time: a 20-item basket meant 20 sequential Firestore reads, so price comparison and estimates slowed down with the number of items.
+- Reads now run in parallel, at most 8 at a time; a 20-item basket takes about the time of 3 reads. Duplicate items are read once.
+- Applies to prices per store (Basket, Best price, Home tile, shopping estimates) and the 90-day price history. Results keep the same order.
 
-### Cách kiểm tra
-- `go vet ./...`, `go test ./...` qua. Test mới: `TestPlanIconStoredOnServer`, `TestRelations`.
-- `npm run build` qua.
-
-### Còn thiếu
-- Icon và tên gọi đã đặt trên máy trước bản này không được chuyển lên máy chủ. Từ PR #7 trở đi, đăng xuất đã xóa chúng rồi.
+### How it was checked
+- `go vet`, `go test -race ./...` pass; new test `TestEachGroupParallel`.
 
 ---
 
-## 2026-11-02 · Chi tiết món đọc đủ lịch sử mua (lỗi V3)
+## 2026-11-02 · Write limit shared across servers (A5)
 
-- Mọi lần mua vẫn được lưu như trước (không bao giờ xóa). Sửa ở chỗ đọc: Chi tiết một món đọc tới 500 lần mua thay cho 20 (chia đợt hàng) và 30 (giá thấp nhất, giá trung bình), nên lần mua cũ không còn bị bỏ qua.
-- Chi tiết món vẫn chỉ hiện các đợt còn hàng và 20 đợt mới nhất.
-- Giỏ nhiều món (Kế hoạch, so giá cửa hàng) giữ 30 lần mua gần nhất mỗi món để mở nhanh.
+- Each server (Cloud Run instance) used to count 60 writes per minute per person on its own. With 3 instances a person could write 180 times.
+- The counter now lives in Firestore (`users/{uid}/rate/{minute}`), and every instance reads and writes it in a transaction, so the total stays 60.
+- The local counter still runs first to block obvious excess without a Firestore write. If Firestore fails the user is not blocked; the local counter keeps the limit.
+- `firestore.indexes.json` adds a TTL for `rate.expire_at` (10 minutes after the counted minute). Deploy with `firebase deploy --only firestore:indexes` to enable the TTL.
 
-### Cách kiểm tra
-- `go vet ./...`, `go test ./...` qua. Test mới: `TestItemReadsFullHistory`, `TestVisibleLots`.
-
----
-
-## 2026-11-02 · Hàng đợi offline và dữ liệu trong máy gắn với tài khoản
-
-- Mỗi thao tác chờ gửi ghi kèm uid. Người khác đăng nhập trên cùng máy thì không thấy và không gửi thao tác của người trước; người trước đăng nhập lại thì gửi tiếp. (vấn đề 63, 65)
-- Đăng nhập bằng tài khoản khác với tài khoản đang giữ dữ liệu trong máy (người trước bị tự đăng xuất vì hết phiên): xóa cache API và nháp của người trước trước khi dùng.
-- Đăng xuất chủ động chỉ xóa thao tác chờ gửi của chính mình.
-- Xả hàng đợi đọc lại kho mỗi vòng, nên thao tác thêm vào trong lúc đang gửi không bị mất.
-
-### Cách kiểm tra
-- `tsc -b`, `npm run build` qua. Chạy thử logic hàng đợi bằng kho giả trong bộ nhớ: đổi A → B → A, đúng người gửi đúng thao tác.
+### How it was checked
+- `go vet`, `go test ./...` pass; new tests `TestAllowWriteSharedAcrossInstances`, `TestRateLimiterSharedEmulator` (with the emulator).
 
 ---
 
-## 2026-11-02 · Sửa 6 lỗ hổng từ bảng 100 vấn đề triển khai
+## 2026-11-02 · API contract: types generated from OpenAPI, CI fails on drift (A3)
 
-- Đăng xuất xóa sạch dữ liệu của người dùng trong máy: cache API, hàng đợi ghi và mọi khóa `mimi.*` trong localStorage (nháp kế hoạch, vòng đi mua hộ...). Chỉ giữ ngôn ngữ giao diện. (vấn đề 65)
-- App tự cắt request sau 20 giây (ảnh hóa đơn 65 giây), báo "Mạng chậm quá" thay vì quay mãi; lỗi hết giờ của GET được tự thử lại. (vấn đề 13, 90)
-- Thư tóm tắt gửi theo giờ người dùng chọn trong Cài đặt; gửi lỗi tạm thời thì thử lại sau 15 phút, tối đa 3 lần. (vấn đề 52, 58)
-- Mỗi giỏ và đơn PayPal ghi kèm nguồn và ngày của tỷ giá (`rate_source`, `rate_as_of`); `PAYPAL_MODE=live` bắt buộc khai báo tỷ giá. (vấn đề 44)
-- GitHub Actions: `go vet`, `go test -race`, build frontend, quét bí mật bằng gitleaks. (vấn đề 71, 95)
-- Chống gửi trùng cho mọi thao tác ghi nằm ở PR #6, cần gộp riêng.
+- `frontend/src/api/schema.d.ts` is generated from `backend/api/openapi.yaml` (`npm run gen:api`) and committed. CI reruns the command; if the output differs from the committed file, CI fails.
+- `frontend/src/api/contract.ts`: at build time, compares the field names of the 22 hand-written types in `types.ts` with OpenAPI. A missing or extra field makes `tsc` report the exact type and field.
+- The backend has `TestOpenAPIMatchesRoutes`: every server route must be in OpenAPI and vice versa.
+- Three things found when enabling the checks:
+  - `openapi.yaml` had been broken earlier (missing `Item` name line, duplicate keys), so `gen:api` could not run. Fixed.
+  - OpenAPI lacked fields the server sends: `Cart.plan_id`, `Cart.phase`, `Assignment.trip`, `BasketPrices.window_days`, `Stock.parts`. Added.
+  - The app lacked types for `HomeSummary.receipt_count`, `Item.interval_days`, `PlanPrices.sale_offers`; OpenAPI listed `GET /ready`, which the server did not serve. Added.
+- Not done: reorganizing the frontend by feature and replacing `types.ts` with generated types. OpenAPI needs complete `required` first.
 
-### Cách kiểm tra
-- `go vet ./...`, `go test ./...`, `npm run build` đều qua. Có test mới cho giờ gửi thư, gửi lại khi lỗi và thông tin tỷ giá.
-
----
-
-## 2026-10-31 · Mimi 1.5: màn 0–6 theo ảnh mẫu và các góp ý sau Cổng 3
-
-- PR #2 (đã gộp, `8ecf6a8`): màn 0–6 theo ảnh mẫu đã duyệt.
-- PR #3 (chờ gộp): prototype một file, Giỏ mua sắm, bảng "Thêm vào kế hoạch nào?", xóa kế hoạch, sửa dòng món bằng dấu tích và thùng rác, Lịch sử mua hàng đủ mọi hóa đơn.
-- Mô tả app đúng như đang chạy: `notes/mimi-1-5-tong-the.md` (Project files). Mục 11 của file này ghi từng góp ý và thay đổi theo giờ.
-- Bản đồ màn → file: `notes/ban-do-frontend.md` (Project files).
-
-### Cách kiểm tra
-- `go test ./...` và `npm run build` đều qua.
-- Chạy thử từng màn bằng trình duyệt tự động trên dữ liệu mẫu, không có lỗi console. Ảnh nằm ở `assets/mimi15-man-0-4`, `man-5`, `man-6`.
-
-### Còn lại
-- Bước 6: 4 việc P1 (`notes/buoc-6-de-xuat.md`).
-- Bước 8: 3 thay đổi dữ liệu (`notes/data-model-1-5.md`).
+### How it was checked
+- `go vet`, `go test ./...` pass; `npm run gen:api` twice gives the same file; `npm run build` passes. Renaming a field in `types.ts` makes `tsc` fail in `contract.ts`.
 
 ---
 
-## 2026-10-30 · Mimi 1.0: bù các chỗ còn thiếu sau khi đối chiếu lại 10 file spec
+## 2026-11-02 · Item search independent of how diacritics are typed (A2)
 
-- Nhánh: `feat/mimi1-specs` → `feat/mimi2-core-demo`
+- The same Vietnamese letter can arrive in two forms: one character (phone keyboards) or a base letter plus a combining mark (pasted from a Mac, AI text read from photos). They look the same but the server treated them as different.
+- The server normalizes all incoming text (item names, plan names, notes, household nicknames) to one form (NFC) before saving. Item names read by the AI from receipts too.
+- Diacritic-insensitive search fully decomposes and drops the marks, so "dau goi" matches "Dầu gội" in both forms; old data stored decomposed is still found.
+
+### How it was checked
+- `go vet`, `go test ./...` pass; new tests `TestNFCAndFoldDecomposed`, `TestDecodeJSONNormalizesNFC`.
+
+---
+
+## 2026-11-02 · Warning when two devices edit the same plan (A1)
+
+- Each plan has a version number `rev` (stored in `plan_rev`), incremented on every save of date, time or notes.
+- The app sends `base_rev`, the number it read. If another device saved first, the server returns 409 "This plan was just edited on another device…" without overwriting; the app reloads the new version so the user can review and edit again.
+- The check and write are in one Firestore transaction, so when two devices save at once only one wins.
+- Older apps that do not send `base_rev` still save as before. Per-item edits (quantity, priority) are still last-write-wins.
+- OpenAPI: `PlanState` adds `buy_minute`, `reconciled_on`, `rev`, `base_rev`; `PUT /plan/state` has 409 and the `plan_id` parameter.
+
+### How it was checked
+- `go vet`, `go test ./...` pass; new tests `TestSetStateRevConflict` and `TestSetStateRevEmulator` (with the emulator).
+- `npm run build` passes; in sample mode: saving a plan twice in a row shows no false conflict; stale local data shows the conflict message and reloads.
+
+---
+
+## 2026-11-02 · Loading and error states on every screen (A10)
+
+- New shared `LoadState`: the first load shows "Loading"; an error with no data shows the actual reason (offline, slow network, server error) with a Retry button; when cached data exists the screen is not covered.
+- Fixed:
+  - Receipt details (4d): a missing receipt or an error used to spin "Loading" forever; now it says "This item no longer exists" or shows the error with Retry.
+  - Order history (4c), plan list, plan details, price history in Item details: error and Retry added (errors used to look like an empty list).
+  - Shop-for-me screen: going offline no longer wrongly says "This shopping request no longer exists".
+  - Spending book, Upcoming section: a load error no longer shows 0 VND as if there were no bills.
+  - Recurring bill details: "no longer exists" is distinguished from a load error.
+  - Home: if numbers cannot load, one line with Retry, tiles still work.
+- Other screens (Items, Notifications, Scan, Settings, Online) already had loading and error states.
+
+### How it was checked
+- `tsc`, `npm run build` pass; sample mode Home, Plans, History, missing receipt details, Items, Notifications, no console errors.
+
+---
+
+## 2026-11-02 · Household notifications through a queue with retries (B9)
+
+- Sending, updating or cancelling a plan notifies the shopper; the shopper tapping "Done shopping" or declining notifies the requester; unbought items moving to a new plan also notify the requester.
+- Each notification is written in the same save as the change (`users/{uid}/events`), so it is never lost even if the email fails. The Notifications screen shows them at the top, unread in bold; tapping opens the right plan or shopping run and marks it read.
+- With the Cloud Tasks queue `notify` configured, the server enqueues a task for `mimi-worker` to send the email: temporary errors are retried with backoff, up to 5 times; permanent rejections stop; a redelivered task never sends a second email. People with reminders off or no email get no email but still see it in the app.
+- Emails contain no prices. Real email needs an email provider; the dev build logs instead of sending.
+- README has a section on creating the queue and granting permissions.
+
+### How it was checked
+- `go test ./...` passes. New tests: `TestDeliver`, `TestEventMail`, `TestTaskBody`, `TestEndEventFor`, `TestListEvents`.
+- `npm run build` passes; Notifications screen tried in sample mode.
+
+---
+
+## 2026-11-02 · Items without a price and estimated prices (B7)
+
+- Each receipt line records a price source `price_source`: `receipt` (printed on the receipt), `manual` (entered by the shopper), `estimate`, `missing`. The value `online` is reserved for online price scanning.
+- Shop-for-me without a receipt and without a price: use the latest purchase price of that item, marked "Estimate". The requester's items use the requester's past prices, the shopper's own items their own.
+- Items that never had a price stay without a price: they do not add 0 VND to the total; Receipt details shows "no price yet" and counts items to fill in later.
+- With a scanned receipt there is no estimate; the receipt price is used.
+- Old receipts without `price_source` read as before.
+
+### How it was checked
+- `go test ./...` passes. New tests: `TestCompletePriceSources`, `TestLatestUnitPrices`, "price source is validated" in `TestSave`.
+- `npm run build` passes.
+
+---
+
+## 2026-11-02 · Unbought items move to a "· remaining" plan (B6)
+
+- When a plan is closed (the shopper taps "Done shopping", or the user confirms a receipt against it), open items move to a new plan named "[old name] · remaining".
+- The new plan keeps the icon and store, has no shopping date or shopper yet, and sits in the requester's list. Partly bought items carry only the missing quantity.
+- If everything was bought nothing is created. The main plan is not split because it is a long-lived list. A plan that only received leftovers from a receipt does not count as done.
+- The receipt save screen says "Moved 1 unbought item to a new plan ›", which opens it. "Done" plans move to the bottom of the list, dimmed.
+- The split runs right after saving the receipt. If it fails, the receipt is still saved and items stay in the old plan; the old plan records `split_to` so it is never split twice.
+
+### How it was checked
+- `go test ./...` passes. New tests: `TestRemainName`, `TestRemainLine`, `TestSplitRemainingEmulator` (with the Firestore emulator).
+- `npm run build` passes.
+
+---
+
+## 2026-11-02 · A plan keeps at most 2 versions (B5)
+
+- Each tap on the paper-plane button used to create another shopping request with only the new items, so the shopper saw several cards for one plan, and items the user removed stayed in the old one.
+- Now each plan has two versions: the user's saved version and the version sent to the shopper. Sending again overwrites the sent version:
+  - new items are added, removed items go back to the plan, bought items stay;
+  - names and quantities follow the current plan;
+  - the shopper sees "The plan was updated at 10:32". Items still in the new version keep their ticks and edits.
+- Changing the shopper cancels the version sent to the old one, items go back to the plan and then to the new shopper. Once the shopper has tapped "Done shopping", the next send is a new request.
+
+### How it was checked
+- `go test ./...` passes. New test: `TestAssignKeepsTwoVersions`.
+- `npm run build` passes.
+
+---
+
+## 2026-11-02 · Splitting a receipt per person (B4)
+
+- The whole receipt used to be added to the scanner's Spending book, including items bought for others.
+- Now each person only adds their share. Example: a 135,000 VND receipt with 120,000 VND of the basket owner's items and 15,000 VND of Minh's: owner +120,000 VND, Minh +15,000 VND.
+- A whole-receipt discount comes off the payer's share. If the discount is larger than that share, the others' shares shrink proportionally so the total still matches the receipt.
+- The owner's Spending book gets a line "Of which bought for household members …" (`delegated_spent`). The store list also includes runs where someone shopped for you (`delegated: true`), counting only your items.
+- Past months are not recalculated: only receipts saved from this version on are split.
+
+### How it was checked
+- `go test ./...` passes. New tests: `TestSplitSpend`, `TestSplitCategories`, `TestDelegatedRows`. The shop-for-me emulator test now expects Owner +70,000 VND, Buyer 0 VND.
+- `npm run build` passes.
+
+---
+
+## 2026-11-02 · Each receipt item is matched to its own plan (B3)
+
+- The Review screen already showed "→ Baby shopping" per item, but saving sent only one plan for the whole receipt. Items of other plans were not marked bought.
+- Each line now sends `plans: [{plan_id, qty}]`, exactly as shown: automatically split by the earliest shopping plan, or the plan the user picked, or "don't match". The server reconciles each plan with the exact split quantity.
+- Receipt lines also store `plans`. Receipt details (4d) and History (4c) show every plan the receipt was matched to.
+- Old receipts need no migration: lines without `plans` still read `source_plan_id` as before.
+
+### How it was checked
+- `go test ./...` passes. New tests: `TestPlanBuys`, and "per-line plans are validated and kept" in `TestSave`.
+- `npm run build` passes.
+
+---
+
+## 2026-11-02 · Data version numbers and migrations (A4)
+
+- Each `users/{uid}` has a `schema_version` field. New users get the current version (1). Old data without it counts as version 0 and is upgraded to 1 at the next sign-in. One number per person, so data does not grow.
+- `internal/gcp/fsstore/migrate.go` holds the list of migration steps. Step 1 is only a marker and changes nothing. Later changes (for example B3, plans per receipt line) add steps 2, 3...
+- Migrations run at sign-in, and through the `mimi job migrate` job for people who have not signed in for a while. Versions are never downgraded, so rolling back is safe.
+- README has a "Data versions" section.
+
+### How it was checked
+- `go vet ./...`, `go test ./...` pass. New tests: `TestMigrationsOrdered`, `TestPendingMigrations`.
+
+---
+
+## 2026-11-02 · README: rollback steps (A6)
+
+- `backend/README.md` gets a "Rollback" section: when to roll back, commands for Cloud Run (api, worker, jobs), Firebase Hosting, Firestore rules, and data-change rules so a rollback never breaks data.
+- Adds the command to move traffic to the `canary` revision after testing.
+
+---
+
+## 2026-11-02 · The helper reports done or declines (B2)
+
+- `POST /households/shopping-assignments/{id}/complete`: writes the ticked items as one receipt of the shopper, through the same receipt-saving path with `assignment_id`. Result:
+  - Ticked requested items become "done" and enter the requester's inventory.
+  - Unticked items go back to the requester's Plans.
+  - The shopper's own items enter the shopper's inventory.
+  - Spending counts for the payer.
+  - The receipt id is `run-{run id}`, so the offline queue resending never writes duplicates.
+- Items without a price are saved with unknown price (A7). If nothing is ticked, the run ends as "partly bought" and every item goes back to Plans.
+- `POST /households/shopping-assignments/{id}/decline`: the helper declines. The run becomes `declined` and every item goes back to the requester's Plans.
+- Only the helper can report done or decline. A finished run returns `invalid_state`.
+- The app sends the full list, with only the fields the server needs.
+
+### How it was checked
+- `go test ./...` passes. New tests: `TestCompleteWritesReceipt`, `TestCompleteRules`, `TestDecline`.
+- `npm run build` passes.
+
+---
+
+## 2026-11-02 · Items with unknown prices are never invented or counted as 0 (A7)
+
+- Saving a receipt (`POST /receipts`): a line with an empty price is saved as "unknown price" (null). The item still enters inventory and history but is not added to the total, monthly spending or price history. A price in the wrong format is still an error.
+- Receipt review screen: items with unknown prices are dimmed with "Unknown price", plus a line "n items with unknown price, not in the total".
+- Receipt details (4d): items with unknown prices are dimmed, with a note under the total.
+
+### How it was checked
+- `go test ./...` passes. New case: "blank amount is saved as unknown price" in `TestSave`.
+- `npm run build` passes.
+
+---
+
+## 2026-11-02 · Order history and Receipt details on real data (B1)
+
+- `GET /receipts/history` (screen 4c) returns every receipt, newest first: own receipts (up to 500), items household members bought for you (grouped by the shopper's receipt, id `d-...`, only your items) and recurring bills paid by hand.
+- `GET /receipts/{id}` (screen 4d) returns the items, subtotal, discount and plans matched. Receipts with shop-for-me items split "for the requester" and "mine".
+- Shop-for-me receipts include `buyer_uid`, so the app shows the nickname the user set (Brother, Dad...), or the display name otherwise.
+- Items with unknown prices have a null `amount`, are not added to the total and are counted in `missing_price`. The app shows "no price yet" instead of 0 VND. Dimming is part of A7.
+- Only reads existing data (receipts, purchases, recurring_occurrences); no new collection or index.
+
+### How it was checked
+- `go vet ./...`, `go test ./...` pass. New tests: `TestHistory`, `TestDetail`.
+- `npm run build` passes. Screens 4c and 4d tried in mock mode, no console errors.
+
+---
+
+## 2026-11-02 · Plan icons and household nicknames stored on the server (B11)
+
+- A plan's icon is stored with the plan on the server (`icon` in `GET/POST /plans`, `PATCH /plans/{id}`). The main plan can only change its icon, stored in `default_plan_icon` on users/{uid}. The server accepts only the 6 keys of the app's icon set: bag, family, kid, gift, home, food.
+- Household nicknames (Brother, Sister, Dad...) are stored in `settings.relations` by uid, per account. `PUT /settings {relations: {uid: "anh"}}` sends only changes, `""` deletes, at most 50 names.
+- The app no longer keeps these on the device, so signing out and back in, or changing device, keeps them. This fixes sign-out losing icons and nicknames (since PR #7).
+
+### How it was checked
+- `go vet ./...`, `go test ./...` pass. New tests: `TestPlanIconStoredOnServer`, `TestRelations`.
+- `npm run build` passes.
+
+### Missing
+- Icons and nicknames set on a device before this version are not moved to the server. Since PR #7 sign-out had already cleared them.
+
+---
+
+## 2026-11-02 · Item details read the full purchase history (bug V3)
+
+- Every purchase is still stored as before (never deleted). The fix is in reading: Item details read up to 500 purchases instead of 20 (lots) and 30 (lowest and average price), so old purchases are no longer skipped.
+- Item details still show only lots in stock and the latest 20.
+- Multi-item baskets (Plans, store price comparison) keep the latest 30 purchases per item to open fast.
+
+### How it was checked
+- `go vet ./...`, `go test ./...` pass. New tests: `TestItemReadsFullHistory`, `TestVisibleLots`.
+
+---
+
+## 2026-11-02 · Offline queue and local data tied to the account
+
+- Each pending operation records the uid. Another person signing in on the same device neither sees nor sends the previous person's operations; when the previous person signs in again they are sent. (issues 63, 65)
+- Signing in with an account different from the one holding local data (the previous one was signed out because the session expired): the previous person's API cache and drafts are cleared first.
+- A deliberate sign-out only clears your own pending operations.
+- Flushing the queue rereads the store each round, so operations added while sending are not lost.
+
+### How it was checked
+- `tsc -b`, `npm run build` pass. Queue logic tried with an in-memory fake store: switching A → B → A, the right person sends the right operations.
+
+---
+
+## 2026-11-02 · Fixing 6 gaps from the 100-issue deployment table
+
+- Sign-out clears all of the user's local data: API cache, write queue and every `mimi.*` key in localStorage (plan drafts, shop-for-me runs...). Only the UI language is kept. (issue 65)
+- The app aborts requests after 20 seconds (receipt photos 65 seconds) and says "The network is too slow" instead of spinning; GET timeouts are retried. (issues 13, 90)
+- The summary email is sent at the time chosen in Settings; temporary send errors are retried after 15 minutes, up to 3 times. (issues 52, 58)
+- Each basket and PayPal order records the exchange rate's source and date (`rate_source`, `rate_as_of`); `PAYPAL_MODE=live` requires a declared rate. (issue 44)
+- GitHub Actions: `go vet`, `go test -race`, frontend build, secret scan with gitleaks. (issues 71, 95)
+- Duplicate-send protection for every write is in PR #6, to be merged separately.
+
+### How it was checked
+- `go vet ./...`, `go test ./...`, `npm run build` pass. New tests for email send time, retries and rate information.
+
+---
+
+## 2026-10-31 · Mimi 1.5: screens 0–6 from the approved mockups and feedback after Gate 3
+
+- PR #2 (merged, `8ecf6a8`): screens 0–6 from the approved mockups.
+- PR #3: one-file prototype, Shopping basket, "Add to which plan?" sheet, delete plan, edit item rows with tick and trash icons, Order history with every receipt.
+- Description of the app as it runs: `docs/mimi15/mimi-1-5-overview.md`. Its section 11 records each piece of feedback and change by time.
+- Screen → file map: `docs/mimi15/frontend-map.md`.
+
+### How it was checked
+- `go test ./...` and `npm run build` pass.
+- Each screen tried with an automated browser on sample data, no console errors. Screenshots in `assets/mimi15-man-0-4`, `man-5`, `man-6`.
+
+### Remaining
+- Step 6: 4 P1 tasks (`docs/mimi15/step-6-proposal.md`).
+- Step 8: 3 data changes (`docs/mimi15/data-model-1-5.md`).
+
+---
+
+## 2026-10-30 · Mimi 1.0: filling the gaps after re-checking the 10 spec files
+
+- Branch: `feat/mimi1-specs` → `feat/mimi2-core-demo`
 - PR: https://github.com/qlinh142/Mimi-Test/pull/1
-- Commit: `647e216` (màn xác nhận hóa đơn), `d9593f0` (Kế hoạch), `f0bff5d` (chi tiết món, test), `dcc1034` (ngưỡng To Buy)
-- Báo cáo đối chiếu: `doi-chieu-spec-mimi1.md` (trong Project files)
+- Commits: `647e216` (receipt review screen), `d9593f0` (Plans), `f0bff5d` (item details, tests), `dcc1034` (To Buy threshold)
+- Comparison report: `doi-chieu-spec-mimi1.md` (team project files)
 
-### Theo từng file spec
+### Per spec file
 
-| Spec | Đã bổ sung |
+| Spec | Added |
 |---|---|
-| 6.1 BUG-06 Lưu hóa đơn | Nút "Chọn nhóm" chạy được; sửa tên / số lượng / giá, bỏ hoặc giữ lại từng dòng; tổng tính lại sau khi sửa; lỗi khi lưu tô đúng ô ngày hoặc đúng dòng, lỗi máy chủ giữ nguyên phần đã sửa |
-| 7.1 Tên sản phẩm | Màn xác nhận hiện 2 dòng: "Brand Tên riêng" rồi "Nhóm · lượng" |
-| 5.1 BUG-05 Nhiều ảnh | Nút "Chụp lại ảnh N" thay đúng vị trí ảnh đó; tối đa 10 ảnh |
-| 0.2 Taxonomy | Cờ `active` cho nhóm (nhóm ngừng dùng không hiện trong gợi ý); danh mục chi tiêu lấy theo nhóm khi AI không trả |
-| 3.1 Kế hoạch | Mục "Check tồn" có nút + thêm nhanh; "Thêm vào Kế hoạch" ở chi tiết món, hỏi chọn Kế hoạch đích khi có nhiều Kế hoạch; đổi tên Kế hoạch; giờ mua dạng 09:30; trạng thái planning / shopping / reconciled; cảnh báo "Còn nhiều" cho món tự thêm; ngưỡng To Buy theo số ngày "báo trước" trong Cài đặt; người được nhờ thấy tên, giờ mua, ghi chú của Kế hoạch |
-| 0.1 Sản phẩm & tồn kho | Chi tiết món: sửa tên chuẩn hóa, đổi nhóm khi AI phân loại sai (`PATCH /items/{key}`; lịch sử mua, tồn, dự đoán chuyển theo, gộp nếu nhóm đích đã có món); test bộ 100 ca mục 19 đối chiếu với taxonomy 0.2 |
+| 6.1 BUG-06 Save receipt | "Choose group" works; edit name / quantity / price, drop or keep each line; totals recalculate after edits; save errors highlight the right date field or line; server errors keep the edits |
+| 7.1 Product names | The review screen shows 2 lines: "Brand Name" then "Group · size" |
+| 5.1 BUG-05 Multiple photos | "Retake photo N" replaces that exact photo; up to 10 photos |
+| 0.2 Taxonomy | `active` flag for groups (retired groups are not suggested); spending category taken from the group when the AI returns none |
+| 3.1 Plans | "Check stock" has a + quick add; "Add to Plan" in item details, asking for the target plan when there are several; rename plans; shopping time like 09:30; states planning / shopping / reconciled; "Plenty left" warning for manually added items; To Buy threshold from the "warn ahead" days in Settings; helpers see the plan's name, time and notes |
+| 0.1 Products & inventory | Item details: edit the normalized name, change the group when the AI misclassified (`PATCH /items/{key}`; purchase history, stock and predictions move along, merged if the target group already has the item); the 100-case test set of section 19 checked against taxonomy 0.2 |
 
-### Cách kiểm tra
-- `go vet ./...` và `go test ./...` (kèm Firestore emulator) đều qua; `npm run build` qua.
-- Chạy thử bản dữ liệu mẫu bằng trình duyệt tự động: màn xác nhận, Kế hoạch, chi tiết món, không có lỗi console.
+### How it was checked
+- `go vet ./...` and `go test ./...` (with the Firestore emulator) pass; `npm run build` passes.
+- Sample-data build tried with an automated browser: review screen, Plans, item details, no console errors.
 
-### Còn lại
-- Tách `display_group_key` / `consumption_group_key` (0.1 mục 18): chính spec ghi là điểm còn mở (mục 23), chưa làm. Hiện các biến thể cùng nhóm (Sure Diacerna, Sure Prevent) vẫn chung một dòng tồn.
+### Remaining
+- Splitting `display_group_key` / `consumption_group_key` (0.1 section 18): the spec itself lists it as open (section 23), not done. Variants in the same group (Sure Diacerna, Sure Prevent) still share one stock row.
 
 ---
 
-## 2026-10-30 · Mimi 1.0: bổ sung nội dung theo 10 file spec
+## 2026-10-30 · Mimi 1.0: content added from the 10 spec files
 
-- Nhánh: `feat/mimi1-specs` → `feat/mimi2-core-demo`
+- Branch: `feat/mimi1-specs` → `feat/mimi2-core-demo`
 - PR: https://github.com/qlinh142/Mimi-Test/pull/1
-- Commit: `7153d59` (backend), `e825122` (frontend)
+- Commits: `7153d59` (backend), `e825122` (frontend)
 
-### Theo từng file spec
+### Per spec file
 
-| Spec | Nội dung | Vị trí chính |
+| Spec | Content | Main location |
 |---|---|---|
-| 0.1 Product & Inventory | Quy cách đóng gói (2 x 900g, combo), đơn vị chuẩn g / ml / m / item, purchase lot chia FIFO, tồn theo từng chiều đo (không cộng g với ml), thao tác set / increase / decrease / mark_out | `backend/internal/domain/packaging.go`, `lots.go`, `quantity.go`; `internal/item/service.go` |
-| 0.2 Taxonomy | Bộ 300 nhóm sản phẩm, 20 nhóm cha, nhãn vi / en, chiều đo, đơn vị; từ điển thương hiệu; `GET /taxonomy` | `backend/internal/taxonomy/` |
-| 1.1 Đọc hóa đơn | Chuẩn hóa tên một lần (AI không dịch tên), mã lỗi theo spec kèm `retryable`, lỗi chỉ đúng ảnh cần chụp lại, nhớ kết quả từng ảnh để chụp lại một ảnh không đọc lại cả hóa đơn | `internal/receipt/service.go`, `internal/gcp/gemini/reader.go` |
-| 6.1 / 7.1 Tên sản phẩm | Brand + tên + quy cách, viết hoa chuẩn, bỏ chữ quảng cáo; dòng thiếu nhóm vẫn lưu nhưng `needs_review`, không vào tồn kho / dự đoán | `internal/domain/productname.go` |
-| Lưu hóa đơn | Một transaction: tồn kho theo người nhận hàng, chi tiêu theo người trả, đối chiếu đúng Kế hoạch, đóng / trả món của vòng mua hộ, khớp khoản định kỳ (không cộng hai lần) | `internal/gcp/fsstore/save.go` |
-| 2.1 Định kỳ & Dự báo | Khoản định kỳ, Đã trả (cộng chi tiêu), Bỏ qua kỳ, tự tạo kỳ sau, `GET /forecast` 30 ngày | `internal/recurring/`, `internal/gcp/fsstore/recurring.go` |
-| 3.1 Kế hoạch | Nhiều Kế hoạch (`/plans`), `?plan_id=` cho mọi route `/plan`, thêm món từ taxonomy hoặc tự nhập, dòng đang nhờ mua bị khóa | `internal/plan/plans.go`, `internal/gcp/fsstore/plan.go` |
-| 4.1 Mua hộ | Nhà: mã mời 48 giờ, vào, rời, mời ra; gửi món cho người nhà mua, hủy, `GET /plan/delegated`. Mỗi thành viên tự quản lý dữ liệu của mình | `internal/household/`, `internal/gcp/fsstore/household.go`, `internal/authz/` |
-| 8.1 Lịch sử giá | Đơn giá chuẩn hóa (đ / ml, đ / g...), cửa sổ 90 ngày, giá gần nhất / thấp nhất / trung bình, ước tính giỏ theo độ phủ từng nơi và phương án chia nơi | `internal/pricing/` |
+| 0.1 Product & Inventory | Pack sizes (2 x 900g, combos), standard units g / ml / m / item, FIFO purchase lots, stock per measurement dimension (never adding g to ml), set / increase / decrease / mark_out | `backend/internal/domain/packaging.go`, `lots.go`, `quantity.go`; `internal/item/service.go` |
+| 0.2 Taxonomy | 300 product groups, 20 parent groups, vi / en labels, dimensions, units; brand dictionary; `GET /taxonomy` | `backend/internal/taxonomy/` |
+| 1.1 Receipt reading | Names normalized once (the AI does not translate names), error codes per spec with `retryable`, errors point to the exact photo to retake, per-photo results cached so retaking one photo does not reread the whole receipt | `internal/receipt/service.go`, `internal/gcp/gemini/reader.go` |
+| 6.1 / 7.1 Product names | Brand + name + size, proper capitalization, no marketing words; lines without a group are saved but `needs_review`, not in inventory / predictions | `internal/domain/productname.go` |
+| Saving receipts | One transaction: inventory for the receiver, spending for the payer, matched to the right plan, closes / returns items of a shop-for-me run, matches recurring bills (never counted twice) | `internal/gcp/fsstore/save.go` |
+| 2.1 Recurring & Forecast | Recurring bills, Paid (adds spending), Skip period, next period created automatically, 30-day `GET /forecast` | `internal/recurring/`, `internal/gcp/fsstore/recurring.go` |
+| 3.1 Plans | Multiple plans (`/plans`), `?plan_id=` on every `/plan` route, add items from the taxonomy or by hand, delegated lines are locked | `internal/plan/plans.go`, `internal/gcp/fsstore/plan.go` |
+| 4.1 Shop for me | Household: 48-hour invite code, join, leave, remove; send items for a member to buy, cancel, `GET /plan/delegated`. Each member manages their own data | `internal/household/`, `internal/gcp/fsstore/household.go`, `internal/authz/` |
+| 8.1 Price history | Normalized unit prices (VND / ml, VND / g...), 90-day window, latest / lowest / average price, basket estimates by store coverage and split-store options | `internal/pricing/` |
 
 ### Frontend
-- Kế hoạch: chọn / tạo Kế hoạch, thêm món mới, nhờ người nhà mua, "Được nhờ mua", ước tính theo lịch sử giá.
-- Sổ chi tiêu: Dự báo 30 ngày, Khoản định kỳ.
-- Cài đặt: Nhà mình (thành viên, mã mời, vào / rời nhà).
-- Chi tiết món: các lần mua còn lại (lot), lịch sử giá, Thêm / Dùng / Đánh dấu hết.
-- Quét: chỉ ra ảnh cần chụp lại, dòng cần chọn nhóm, chọn hóa đơn cho lời nhờ mua.
-- Mock (`VITE_API_MODE=mock`) có đủ các API mới.
+- Plans: choose / create plans, add new items, ask a household member to buy, "Asked to buy", estimates from price history.
+- Spending book: 30-day forecast, recurring bills.
+- Settings: My household (members, invite code, join / leave).
+- Item details: remaining lots, price history, Add / Use / Mark out.
+- Scan: points to the photo to retake, lines needing a group, picking a receipt for a shop-for-me request.
+- Mock (`VITE_API_MODE=mock`) covers all new APIs.
 
-### API, dữ liệu
-- `backend/api/openapi.yaml`: thêm các route và schema mới.
-- `backend/firestore.indexes.json`: index cho `recurring_occurrences`, `shopping_assignments`; TTL cho `page_cache`.
+### API, data
+- `backend/api/openapi.yaml`: new routes and schemas.
+- `backend/firestore.indexes.json`: indexes for `recurring_occurrences`, `shopping_assignments`; TTL for `page_cache`.
 
-### Kiểm tra
-- `go vet ./...`, `go test ./...` qua, gồm test với Firestore emulator (lưu hóa đơn cá nhân và mua hộ, khoản định kỳ, luồng nhà và mua hộ).
-- `npm run typecheck`, `npm run build` qua; chạy thử 4 màn ở chế độ mock không lỗi.
-- Sửa 2 test hỏng sẵn trên nhánh gốc: route `/health`, thứ tự kiểm tra ủy quyền khi đặt đơn online.
+### Checks
+- `go vet ./...`, `go test ./...` pass, including Firestore emulator tests (personal and shop-for-me receipt saving, recurring bills, household and shop-for-me flows).
+- `npm run typecheck`, `npm run build` pass; 4 screens tried in mock mode without errors.
+- Fixed 2 tests already broken on the base branch: the `/health` route, and the permission check order when placing an online order.
 
-### Chưa làm / cần lưu ý
-- Chưa chạy với Gemini thật và Firestore đã deploy; cần deploy index mới trước khi dùng.
-- Đổi quyền: thành viên trong nhà giờ có hóa đơn, tồn kho, kế hoạch, chi tiêu riêng (trước chỉ chủ nhà).
-- `POST /recurring/scan`, `/households/asks` vẫn trả 501 như trước.
+### Not done / notes
+- Not yet run with real Gemini and deployed Firestore; deploy the new indexes before use.
+- Permission change: household members now have their own receipts, inventory, plans and spending (previously only the owner).
+- `POST /recurring/scan`, `/households/asks` still return 501 as before.

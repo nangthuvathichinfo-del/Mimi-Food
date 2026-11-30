@@ -1,93 +1,111 @@
-# Mimi Food — đối chiếu Security & Production Checklist (23/11/2026, cập nhật 25/11)
+# Mimi Food (Mimi AI) — Security & Production Checklist evidence (2026-11-23, updated 25/11 and 29/11)
 
-Phạm vi: phần Mimi Food của bài thi #BuildHybridAI (web + Android), trên nhánh `claude/project-thread-4y66r8` (PR #5), commit 24fd2a8.
-Phần thanh toán (PayPal/Braintree, mục 11–13 và test 3, 4, 5, 8) thuộc Mimi gốc, bản demo chạy `PAYPAL_MODE=fake`, chưa kiểm ở đây.
+Scope: the Mimi Food part of the #BuildHybridAI entry (web + Android), first reviewed on branch
+`claude/project-thread-4y66r8` (PR #5), commit 24fd2a8. Payments (PayPal/Braintree, items 11–13 and tests 3, 4, 5, 8)
+belong to the original Mimi; the demo runs `PAYPAL_MODE=fake`.
 
-Ký hiệu: ✅ đã có và có bằng chứng · 🔧 vừa sửa hôm nay · ⚠️ còn việc người dùng phải làm · ⏳ để sau thi.
+Legend: ✅ in place with evidence · 🔧 fixed in that change · ⚠️ user action needed · ⏳ after the contest.
 
 ## P0
 
-| Mục | Trạng thái | Bằng chứng |
+| Item | Status | Evidence |
 |---|---|---|
-| Secrets không xuống client | ✅ | Khóa USDA chỉ ở Secret Manager `usda-fdc-api-key`, gửi qua header `X-Api-Key` từ backend (`nutrition/fdc.go`), không log URL. Bundle build không có khóa nào ngoài Firebase web API key (khóa công khai theo thiết kế, được App Check bảo vệ). `google-services.json` và `.env` không có trong git (chỉ `.env.example`). |
-| Phân quyền từng resource (IDOR) | ✅ + 🔧 test | Mọi route `/food/*` lấy uid từ token, dữ liệu nằm dưới `users/{uid}/...`; id trên URL chỉ là khóa con. Test mới `TestFoodDevicesScopedToCaller`: B không đọc được và không ghi đè được thiết bị của A dù dùng đúng id; không token → 401. |
-| Firestore deny-by-default | ✅ | `backend/firestore.rules`: `allow read, write: if false` cho mọi document; client chỉ đi qua API. |
-| Logs không chứa token / dữ liệu nhạy cảm | ✅ | Log HTTP chỉ ghi route, mã, thời gian; không ghi header Authorization. Lỗi USDA đổi sang mã ổn định, không lộ URL (`TestNutritionUpstreamErrorsHideDetails`). Ảnh món ăn không lên server: Nano xử lý trên máy, Cloud nhận qua Firebase AI Logic; ảnh đã bỏ EXIF/GPS trước khi gửi. |
-| Chi phí AI: quota, giới hạn payload/token, rate limit, cảnh báo ngân sách | 🔧 + ⚠️ | 🔧 Gemini Cloud giới hạn `maxOutputTokens` 2048; ảnh thu về tối đa 1024 px. 🔧 Tra USDA giới hạn 120 lần/phút/người (`TestNutritionLookupsRateLimited`), ghi giới hạn 60 lần/phút/người (đã có). ✅ App Check Enforced trên AI Logic: chỉ app thật gọi được Gemini. ✅ **Budget alert** đã có: "Firebase Project mimi-food-devpost", hằng tháng, 1.000.000 ₫, cảnh báo 50% / 90% / 100% (ảnh chụp 25/11: project files `buildhybridai/evidence/budget-alert-2026-11-25.png`). ✅ **Quota theo người dùng** của Firebase AI Logic không chỉnh được trên project này (25/11: mọi dòng quota của `firebasevertexai.googleapis.com` đều Adjustable = No). Thay bằng: App Check Enforced (chỉ app thật gọi được), `maxOutputTokens` 2048, ảnh ≤ 1024 px, cầu nối Android chỉ cho trang Mimi, và budget alert. Spend cap: chưa bật trước 1/12 để demo không bị dừng giữa chừng. |
-| Cầu nối AI trên Android chỉ cho trang của Mimi (25/11) | 🔧 | Trước đây WebView không chặn điều hướng: bấm link cửa hàng (Channel3, Calendar) là trang ngoài mở ngay trong WebView và gọi được `MimiAndroid.run` → Gemini bằng App Check của app (tốn tiền AI, sai quyền tối thiểu). Giờ: link ngoài mở bằng trình duyệt của máy (`shouldOverrideUrlLoading`), shim chỉ cài cho origin của Mimi, và `NativeBridge.run` kiểm lại origin trang hiện tại trước khi chạy (lần bị chặn ghi `bridge_blocked`, chỉ ghi origin). Test JVM `OriginsTest` (tên miền giả, `@`, http, file:, javascript:, data:). `DiagnosticsActivity` không còn export. |
-| Giới hạn upload trước bước AI | 🔧 | Chặn loại file (allowlist MIME), quá 15 MB, và giờ kiểm **magic bytes** (JPEG/PNG/WebP/HEIC) nên file đổi đuôi bị chặn. Ảnh được vẽ lại qua canvas (bỏ EXIF, chỉ còn pixel). Test e2e: `fake.jpg` chứa `<script>` bị từ chối. |
+| No secrets on the client | ✅ | The USDA key lives only in Secret Manager `usda-fdc-api-key` and is sent in the `X-Api-Key` header from the backend (`nutrition/fdc.go`); the URL is not logged. The build bundle has no key other than the Firebase web API key (public by design, protected by App Check). `google-services.json` and `.env` are not in git (only `.env.example`). |
+| Per-resource authorization (IDOR) | ✅ + 🔧 test | Every `/food/*` route takes the uid from the token; data lives under `users/{uid}/...`; the id in the URL is only a child key. New test `TestFoodDevicesScopedToCaller`: B cannot read or overwrite A's device even with the right id; no token → 401. |
+| Firestore deny by default | ✅ | `backend/firestore.rules`: `allow read, write: if false` for every document; clients only go through the API. |
+| Logs without tokens / sensitive data | ✅ | HTTP logs record only route, status and duration; no Authorization header. USDA errors map to stable codes without the URL (`TestNutritionUpstreamErrorsHideDetails`). Meal photos do not go to the server: Nano processes them on the device, the Cloud receives them through Firebase AI Logic; EXIF/GPS is stripped before sending. |
+| AI cost: quota, payload/token limits, rate limits, budget alert | 🔧 + ⚠️ | 🔧 Gemini Cloud `maxOutputTokens` 2048; images scaled to at most 1024 px. 🔧 USDA lookups limited to 120/min/user (`TestNutritionLookupsRateLimited`), writes 60/min/user (existing). ✅ App Check enforced on AI Logic: only the real app can call Gemini. ✅ **Budget alert** in place: "Firebase Project mimi-food-devpost", monthly, 1,000,000 VND, alerts at 50% / 90% / 100% (screenshot of 25/11 kept in the team's project files). ✅ The **per-user quota** of Firebase AI Logic cannot be adjusted on this project (25/11: every quota row of `firebasevertexai.googleapis.com` is Adjustable = No). Replaced by: App Check enforced, `maxOutputTokens` 2048, images ≤ 1024 px, the Android bridge only for Mimi pages, and the budget alert. Spend cap: not enabled before 1/12 so the demo cannot stop mid-judging. |
+| Android AI bridge only for Mimi pages (25/11) | 🔧 | Before, the WebView did not block navigation: a store link (Channel3, Calendar) opened the external page inside the WebView, which could call `MimiAndroid.run` → Gemini with the app's App Check (AI cost, least-privilege violation). Now: external links open in the system browser (`shouldOverrideUrlLoading`), the shim is installed only for Mimi origins, and `NativeBridge.run` re-checks the current page origin before running (a blocked call logs `bridge_blocked`, origin only). JVM test `OriginsTest` (lookalike domains, `@`, http, file:, javascript:, data:). `DiagnosticsActivity` is no longer exported. |
+| Upload limits before the AI step | 🔧 | Blocks wrong file types (MIME allowlist), files over 15 MB, and now checks **magic bytes** (JPEG/PNG/WebP/HEIC), so renamed files are blocked. Images are redrawn through a canvas (EXIF removed, pixels only). e2e test: a `fake.jpg` containing `<script>` is rejected. |
 
-## Thanh toán (Mimi gốc, bản demo `PAYPAL_MODE=fake`) — rà 25/11
+## Payments (original Mimi, demo `PAYPAL_MODE=fake`) — reviewed 25/11
 
-| Mục | Trạng thái | Bằng chứng |
+| Item | Status | Evidence |
 |---|---|---|
-| Webhook ký số | ✅ | Braintree: HMAC-SHA1 theo public key của Mimi, payload ≤ 64 KB. `TestCardWebhook`: chữ ký sai / public key khác bị từ chối; tin cũ đến muộn không ghi đè trạng thái; kind lạ bỏ qua. `TestParseWebhook`. |
-| Idempotency | ✅ | `TestOnlineFlow`: capture lần 2 trả đúng capture cũ, chỉ 1 lần thu tiền; hoàn tiền vượt số đã trả bị từ chối. `TestIdempotency`: cùng `Idempotency-Key` chỉ áp dụng 1 lần, khác body bị từ chối, key tách theo người. `TestFakeIsStatelessAndIdempotent`. |
-| User duyệt trước khi trả | ✅ | `TestCheckoutGuards`: không `approve` → `approval_required`; không có vai trò → 403; id kiểu `../x` → 404. |
-| Server tự tính số tiền | 🔧 | Checkout không nhận `amount` từ client; giá lấy từ bảng giá server. Món chọn "giá hóa đơn cũ" giờ được server tra lại trên hóa đơn đã lưu của chính người dùng (`Service.WithReceiptPrices`, `fsstore.Store.Prices`); `price_vnd` client gửi chỉ làm mốc cho price guard. Không có hóa đơn khớp thì bỏ lựa chọn. Test `TestDemoShopBasket`: sửa giá bánh mì xuống 1.000 đ vẫn thu 50.000 đ và hỏi lại; người khác không dùng được hóa đơn của chủ nhà. |
+| Signed webhooks | ✅ | Braintree: HMAC-SHA1 against Mimi's public key, payload ≤ 64 KB. `TestCardWebhook`: wrong signature / other public key rejected; late old messages do not overwrite state; unknown kinds ignored. `TestParseWebhook`. |
+| Idempotency | ✅ | `TestOnlineFlow`: a second capture returns the first capture, money is taken once; refunds above the paid amount are rejected. `TestIdempotency`: the same `Idempotency-Key` applies once, a different body is rejected, keys are per user. `TestFakeIsStatelessAndIdempotent`. |
+| User approval before paying | ✅ | `TestCheckoutGuards`: no `approve` → `approval_required`; no role → 403; ids like `../x` → 404. |
+| Server computes the amount | 🔧 | Checkout does not accept `amount` from the client; prices come from the server price table. Items using an "old receipt price" are now looked up by the server on the user's own saved receipts (`Service.WithReceiptPrices`, `fsstore.Store.Prices`); the client's `price_vnd` is only a reference for the price guard. No matching receipt → the choice is dropped. Test `TestDemoShopBasket`: editing the bread price down to 1,000 VND still charges 50,000 VND and asks again; other people cannot use the owner's receipts. |
 
-Lệnh chạy lại: `cd backend && go test ./...` — tất cả gói đạt ngày 25/11 (nhánh `claude/project-thread-f1szpk`).
+Rerun: `cd backend && go test ./...` — all packages passed on 25/11 (branch `claude/project-thread-f1szpk`).
 
-## Test nghiệm thu mục 4 (phần áp dụng cho Food)
+## Section 4 acceptance tests (the parts that apply to Food)
 
-| Test | Kết quả |
+| Test | Result |
 |---|---|
-| 1. Đổi ID để xem dữ liệu người khác | Đạt — `TestFoodDevicesScopedToCaller` |
-| 6. File sai loại / giả MIME / quá dung lượng | Đạt — e2e `food.spec.ts` (fake.jpg, a.txt); quá 15 MB chặn bằng `MAX_BYTES` |
-| 7. Gọi liên tiếp → rate limit | Đạt cho USDA và ghi (`TestNutritionLookupsRateLimited`, `TestAllowWriteSharedAcrossInstances`). Gemini: dựa vào quota của Firebase AI Logic (⚠️ cần chỉnh). |
-| 9. Bundle và log không có secret | Đạt trên bản build cục bộ (quét `AIza…`, `X-Api-Key`). Nên quét lại bản deploy. |
-| 3. Sửa amount khi checkout | Đạt — `TestCheckoutGuards`, `TestDemoShopBasket` (giá hóa đơn bị sửa) |
-| 4. Capture/refund/webhook gửi hai lần | Đạt — `TestOnlineFlow`, `TestIdempotency`, `TestCardWebhook` |
-| 5. Webhook không chữ ký hợp lệ | Đạt — `TestCardWebhook` |
-| 8. Prompt injection đòi thanh toán | Đạt theo thiết kế — AI Food chỉ trả JSON món ăn, không có tool thanh toán; checkout bắt buộc `approve` của người dùng. Trang ngoài không còn chạm được cầu nối AI trên Android. |
-| 2, 10 | Không thuộc Food hoặc ⏳ (backup) |
+| 1. Change an ID to see someone else's data | Pass — `TestFoodDevicesScopedToCaller` |
+| 6. Wrong type / fake MIME / oversized file | Pass — e2e `food.spec.ts` (fake.jpg, a.txt); over 15 MB blocked by `MAX_BYTES` |
+| 7. Repeated calls → rate limit | Pass for USDA and writes (`TestNutritionLookupsRateLimited`, `TestAllowWriteSharedAcrossInstances`). Gemini: relies on App Check + token caps + budget alert (per-user quota not adjustable). |
+| 9. Bundle and logs without secrets | Pass on the local build (scanned for `AIza…`, `X-Api-Key`). Rescan the deployed build. |
+| 3. Change the amount at checkout | Pass — `TestCheckoutGuards`, `TestDemoShopBasket` (tampered receipt price) |
+| 4. Capture/refund/webhook sent twice | Pass — `TestOnlineFlow`, `TestIdempotency`, `TestCardWebhook` |
+| 5. Webhook without a valid signature | Pass — `TestCardWebhook` |
+| 8. Prompt injection asking to pay | Pass by design — Food AI only returns meal JSON and has no payment tool; checkout requires the user's `approve`. External pages can no longer reach the Android AI bridge. |
+| 2, 10 | Not part of Food, or ⏳ (backup) |
 
-## Việc người dùng cần làm (Google Cloud console, project mimi-food-devpost)
+## User actions (Google Cloud console, project mimi-food-devpost)
 
-1. ✅ (đã có, 25/11) **Budget alert:** Billing → Budgets & alerts → Create budget, phạm vi project mimi-food-devpost, số tiền ví dụ 500.000 đ, cảnh báo 50% / 90% / 100%. Lưu ý: đây là cảnh báo, không tự dừng chi tiêu.
-2. ❌ (không chỉnh được, xem bảng P0) **Quota Gemini theo người dùng:** IAM & Admin → Quotas, lọc "Firebase AI Logic" (firebasevertexai.googleapis.com), sửa "requests per minute per user" xuống khoảng 20 (mặc định 100).
+1. ✅ (in place, 25/11) **Budget alert:** Billing → Budgets & alerts → Create budget, scope project mimi-food-devpost,
+   alerts at 50% / 90% / 100%. Note: this is an alert, it does not stop spending.
+2. ❌ (not adjustable, see P0 table) **Per-user Gemini quota:** IAM & Admin → Quotas, filter "Firebase AI Logic"
+   (firebasevertexai.googleapis.com), lower "requests per minute per user".
 
-## Vướng thời hạn thi (đề xuất để sau 1/12)
+## Contest deadline trade-offs (deferred until after 1/12)
 
-- **Quota AI theo người/ngày phía server:** Gemini được gọi thẳng từ app qua Firebase AI Logic (đó là yêu cầu của cuộc thi: hybrid Nano + Cloud), nên không chặn theo ngày ở backend được nếu không đổi kiến trúc. Hiện dựa vào App Check + quota/phút/người + budget alert.
-- **Backup Firestore + thử khôi phục**, CI security scanning, audit log: P1, không ảnh hưởng demo.
-- **Android dùng App Check debug provider**: hợp lệ cho bản thi; bản phát hành thật phải đổi sang Play Integrity.
-- ~~Android vẫn dùng Gemini Developer API~~ → **xong 25/11** (bản 0.3): Android gọi Cloud qua Vertex AI như web. Không chạm secret/quyền/dữ liệu; vẫn qua App Check; chi phí tính vào billing mimi-food-devpost (có budget alert).
+- **Server-side per-user daily AI quota:** Gemini is called straight from the app through Firebase AI Logic (that is the
+  contest requirement: hybrid Nano + Cloud), so a daily limit cannot be enforced in the backend without changing the
+  architecture. Today: App Check + token caps + budget alert.
+- **Firestore backup + restore test**, CI security scanning, audit log: P1, no impact on the demo.
+- **Android uses the App Check debug provider:** valid for the contest build; a real release must switch to Play Integrity.
+- ~~Android still uses the Gemini Developer API~~ → **done 25/11** (build 0.3): Android calls the Cloud through Vertex AI
+  like the web. No secret/permission/data change; still behind App Check; cost billed to mimi-food-devpost (budget alert).
 
-## App Check cho giám khảo (Android, đang chờ quyết định 25/11)
+## App Check for judges (Android, open question of 25/11)
 
-APK đang dùng App Check **debug provider**: mỗi máy tự sinh một debug token, phải được thêm tay trong Firebase
-console thì Cloud mới chạy. Máy của giám khảo vì vậy chỉ chạy được Gemini Nano (nếu máy hỗ trợ), Cloud bị chặn.
-Play Integrity không giúp được vì APK cài ngoài Play Store không được Play nhận diện.
-Các hướng: (a) giám khảo gửi debug token để mình thêm; (b) gắn sẵn một debug token chung vào APK (luật cuộc thi
-cho phép debug token; rủi ro: ai giải nén APK cũng gọi được Gemini bằng credit của project tới khi xóa token, giảm
-bằng budget alert + xóa token sau 16/12); (c) để Cloud trên APK chỉ cho video demo, giám khảo thử Cloud ở bản web.
+The APK uses the App Check **debug provider**: each device generates its own debug token, which must be added by hand
+in the Firebase console before Cloud calls work. Judges' phones can therefore run Gemini Nano (if supported) while the
+Cloud is blocked. Play Integrity does not help, because an APK installed outside the Play Store is not recognized by
+Play. Options: (a) judges send their debug token and we add it; (b) ship one shared debug token in the APK (the rules
+allow debug tokens; risk: anyone unpacking the APK can call Gemini on the project's credit until the token is removed,
+mitigated by the budget alert and removing the token after 16/12); (c) keep Cloud on the APK for the demo video only, and
+judges test the Cloud on the web app.
 
-## Đăng nhập Google native trong APK (25/11)
+## Native Google sign-in in the APK (25/11)
 
-- Google ID token chỉ trả cho trang thuộc origin cho phép (`Origins.isAllowed` kiểm lại trong `NativeBridge.googleSignIn`), không ghi log, không lưu trên máy; web đổi ngay thành phiên Firebase bằng `signInWithCredential`.
-- Backend không đổi: vẫn xác thực Firebase ID token và kiểm quyền từng resource (test IDOR ở trên vẫn áp dụng).
-- Đăng nhập lại cho thao tác nhạy cảm (xóa tài khoản) dùng `reauthenticateWithCredential` với token mới, nên `auth_time` vẫn mới.
+- The Google ID token is only returned to pages from an allowed origin (`Origins.isAllowed` re-checked in
+  `NativeBridge.googleSignIn`), never logged or stored on the device; the web app immediately exchanges it for a Firebase
+  session with `signInWithCredential`.
+- Backend unchanged: it still verifies the Firebase ID token and checks permission per resource (the IDOR test above
+  still applies).
+- Re-authentication for sensitive actions (deleting the account) uses `reauthenticateWithCredential` with a fresh token,
+  so `auth_time` stays fresh.
 
+## Shared tester account for judges (27/11)
 
-## Tài khoản dùng thử chung cho giám khảo (27/11)
+- The team chose **one shared account** for judges (instead of judges signing in with their own Google account).
+  How: enable the **Email/Password** provider in Firebase Auth (mimi-food-devpost) and create one user in the console.
+  The welcome screen has a small "Judge / tester sign-in" link → email + password form (`signInWithEmailAndPassword`).
+- Least privilege: it is a normal user, owner of its own data only; no admin rights, cannot read other users' data
+  (the backend still checks every resource; the IDOR test above still applies).
+- The shared account cannot be deleted: the backend reads `PROTECTED_UIDS` (uids, not secret) and `DELETE /me` returns
+  403 `forbidden` for them — `TestDeleteMeProtectedAccount`.
+- Payments on mimi-food-devpost are fake (`PAYPAL_MODE=fake`); AI cost is limited by App Check + per-user rate limits +
+  the budget alert. The shared account shares one per-uid limit.
+- The password is only in the Devpost "Testing instructions" field (visible to judges), never in the repository. Brute
+  force: Firebase blocks it (`auth/too-many-requests`).
+- After 16/12: delete this user in the console (or change the password) and disable Email/Password if unused.
 
-- Người dùng chọn tạo **một tài khoản chung** cho giám khảo (thay vì để giám khảo tự đăng nhập Google).
-  Cách làm: bật provider **Email/Password** trong Firebase Auth (mimi-food-devpost), tạo tay một user trong
-  console. Màn chào có link nhỏ "Judge / tester sign-in" → form email + mật khẩu (`signInWithEmailAndPassword`).
-- Quyền tối thiểu: đây là một user thường, role owner của chính dữ liệu của nó; không có quyền admin, không đọc
-  được dữ liệu người khác (backend vẫn kiểm quyền từng resource, test IDOR ở trên vẫn áp dụng).
-- Không xóa được tài khoản chung: backend đọc `PROTECTED_UIDS` (uid, không phải bí mật) và `DELETE /me` trả 403
-  `forbidden` cho các uid đó — `TestDeleteMeProtectedAccount`.
-- Thanh toán trên mimi-food-devpost là giả (`PAYPAL_MODE=fake`); chi phí AI chặn bằng App Check + rate limit
-  theo người + budget alert. Tài khoản chung dùng chung một hạn mức theo uid.
-- Mật khẩu chỉ nằm trong ô "Testing instructions" của Devpost (giám khảo xem), không ở repo. Brute force: Firebase
-  tự chặn (`auth/too-many-requests`).
-- Sau 16/12: xóa user này trong console (hoặc đổi mật khẩu) và tắt provider Email/Password nếu không dùng nữa.
+## Hybrid receipt scan (29/11, `RECEIPT_NANO` switch)
 
-## Quét hóa đơn hybrid (29/11, công tắc `RECEIPT_NANO`, tắt mặc định)
-
-- Đọc ảnh bill qua Firebase AI Logic hybrid inference (Nano trên Chrome, SDK tự chuyển Gemini Cloud), giống quét món. Cloud qua SDK: `maxOutputTokens` 8192 (bill tối đa 80 dòng/ảnh), ảnh ≤ 1536 px, tối đa 3 ảnh/bill, App Check Enforced.
-- ⚠️ Hạn mức 20 bill/ngày/người của server chỉ chặn bước xếp nhóm (`POST /receipts/read-text`), không chặn lượt Cloud đọc ảnh qua SDK. Cùng mức rủi ro với quét món; biện pháp bù như mục chi phí AI ở bảng P0 (App Check, trần token, budget alert).
-- `POST /receipts/read-text`: route private (auth + App Check + quyền ghi hóa đơn), body ≤ 128 KB, chữ từ máy kiểm tra như dữ liệu người dùng nhập (3 trang, 80 dòng/trang, 150 dòng, tên ≤ 120 ký tự, số tiền là số, số lượng 0–10.000) trước khi trừ quota hay gọi Cloud (`TestReadText`). Cloud xếp nhóm không nhận số tiền; tiền, số lượng, tên in trên bill luôn lấy từ bản đọc ở máy. `read_by` chỉ là nhãn hiển thị, giá trị lạ coi là cloud.
-- Log không ghi tên món hay số tiền (chỉ số trang, số dòng, thời gian, mã lỗi).
+- Receipt photos are read through Firebase AI Logic hybrid inference (Nano on Chrome and in the Android app, the SDK
+  switches to Gemini Cloud), like the meal scan. Cloud through the SDK: `maxOutputTokens` 8192 (up to 80 lines per
+  photo), images ≤ 1536 px, at most 3 photos per receipt, App Check enforced.
+- ⚠️ The server limit of 20 receipts/day/user only applies to the grouping step (`POST /receipts/read-text`), not to the
+  Cloud reading call through the SDK. Same risk level as the meal scan; same compensating controls as the AI cost row
+  of the P0 table (App Check, token cap, budget alert).
+- `POST /receipts/read-text`: private route (auth + App Check + receipt write permission), body ≤ 128 KB; text from the
+  device is validated like user input (3 pages, 80 lines/page, 150 lines, names ≤ 120 characters, amounts are numbers,
+  quantities 0–10,000) before any quota is spent or the Cloud is called (`TestReadText`). The Cloud grouping step never
+  receives amounts; money, quantities and printed names always come from the device reading. `read_by` is only a
+  display label; unknown values count as cloud.
+- Logs never record item names or amounts (only page count, line count, duration, error code).

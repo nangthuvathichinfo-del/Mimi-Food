@@ -1,33 +1,39 @@
 # Mimi backend (Go)
 
-Một binary, ba vai trò trên Cloud Run: `serve-api`, `serve-worker`, `job <name>`.
-Thiết kế chi tiết: `docs/backend-design.md`. Hợp đồng API: `api/openapi.yaml`.
+One binary, three roles on Cloud Run: `serve-api`, `serve-worker`, `job <name>`.
+Detailed design: `docs/backend-design.md`. API contract: `api/openapi.yaml`.
 
-## Bắt đầu
+For #BuildHybridAI the backend adds the USDA FoodData Central proxy and nutrition calculator
+(`internal/nutrition/`, `internal/httpapi/nutrition.go`) and validates receipt text read on the device
+(`internal/receipt/text.go`, `POST /receipts/read-text`). Gemini Nano and the Gemini Cloud fallback are called from the
+apps through Firebase AI Logic, not from this server.
+
+## Getting started
 
 ```bash
-# Đổi module path trong go.mod cho khớp repo thật, rồi:
-make tidy          # tải cloud.google.com/go/firestore, firebase.google.com/go/v4, google.golang.org/genai
-make test-domain   # các package chỉ dùng thư viện chuẩn, chạy được ngay cả khi chưa tidy
-make test          # toàn bộ
-make emulators     # cửa sổ khác: Firestore + Auth emulator
+make tidy          # downloads cloud.google.com/go/firestore, firebase.google.com/go/v4, google.golang.org/genai
+make test-domain   # packages that only use the standard library, run even before tidy
+make test          # everything
+make emulators     # another terminal: Firestore + Auth emulators
 make run-api
 ```
 
-## Biến môi trường cho Mimi Online
+## Environment variables
 
-| Biến | Mặc định | Ý nghĩa |
+| Variable | Default | Meaning |
 |---|---|---|
-| `PAYPAL_MODE` | `fake` | `sandbox`, `live`, `fake` (không gọi PayPal, cấm ở prod) hoặc `off` (tắt các route /orders, /mandate) |
-| `PAYPAL_CLIENT_ID`, `PAYPAL_CLIENT_SECRET` | | Bắt buộc với `sandbox` và `live`. Lấy ở developer.paypal.com, mục Apps & Credentials |
-| `PAYPAL_VND_PER_USD` | `25000` | PayPal không nhận VND, đơn được tính bằng USD theo tỷ giá này (1000 đến 1000000) |
-| `GEMINI_LOCATION` | `global` | Vùng Vertex AI cho đọc hóa đơn và Verify ảnh giao hàng |
+| `USDA_FDC_API_KEY` | | USDA FoodData Central key (from Secret Manager `usda-fdc-api-key`). Without it the `/nutrition/*` routes are off |
+| `PROTECTED_UIDS` | | Comma-separated uids (for example the shared judge account) that `DELETE /me` refuses to delete |
+| `PAYPAL_MODE` | `fake` | `sandbox`, `live`, `fake` (no PayPal calls, forbidden in prod) or `off` (disables /orders, /mandate) |
+| `PAYPAL_CLIENT_ID`, `PAYPAL_CLIENT_SECRET` | | Required for `sandbox` and `live`. From developer.paypal.com, Apps & Credentials |
+| `PAYPAL_VND_PER_USD` | `25000` | PayPal does not accept VND; orders are charged in USD at this rate (1000 to 1000000) |
+| `GEMINI_LOCATION` | `global` | Vertex AI region for receipt reading and delivery photo checks |
 
-Luồng: `POST /orders/basket` → `POST /orders` (tạo PayPal order) → người dùng duyệt trên PayPal →
-`POST /orders/{id}/capture` (ghi Spending, không cộng tồn kho) → `/advance` (cửa hàng sandbox mô phỏng giao)
-→ `/delivery/read` + `/verify` (chỉ lượng xác nhận vào Confirmed Inventory) → `/refund` nếu thiếu.
+Online order flow (pre-existing): `POST /orders/basket` → `POST /orders` (create PayPal order) → the user approves on
+PayPal → `POST /orders/{id}/capture` (writes Spending, does not add inventory) → `/advance` (the sandbox store simulates
+delivery) → `/delivery/read` + `/verify` (only confirmed quantities go to Confirmed Inventory) → `/refund` if missing.
 
-## Triển khai
+## Deploy
 
 ```bash
 docker build -t asia-southeast1-docker.pkg.dev/$PROJECT/mimi/backend:$SHA .
@@ -40,45 +46,50 @@ gcloud run jobs deploy mimi-job-cleanup --image ... --args job,cleanup
 firebase deploy --only firestore:rules,firestore:indexes
 ```
 
-Các job Cloud Scheduler gọi:
+(The scripts in `deploy/` do all of this from Cloud Shell.)
 
-| Job | Lịch gợi ý (giờ Việt Nam) | Làm gì |
+Jobs called by Cloud Scheduler:
+
+| Job | Suggested schedule (Vietnam time) | What it does |
 |---|---|---|
-| `digest` | mỗi 15 phút | Gửi thư tóm tắt đúng giờ mỗi người chọn |
-| `fx-sync` | 06:00 hằng ngày | Lấy tỷ giá từ open.er-api.com vào `fx_rates` (cần ra Internet) |
-| `cleanup` | 03:00 hằng ngày | Gỡ mã mời hết hạn, xóa thông báo quá 90 ngày |
-| `migrate` | chạy tay sau deploy có bước chuyển dữ liệu | Xem mục Phiên bản dữ liệu |
+| `digest` | every 15 minutes | Sends the summary email at each person's chosen time |
+| `fx-sync` | 06:00 daily | Fetches exchange rates from open.er-api.com into `fx_rates` (needs Internet access) |
+| `cleanup` | 03:00 daily | Removes expired invite codes, deletes notifications older than 90 days |
+| `migrate` | manually after a deploy with a data migration | See Data versions |
 
-### Dữ liệu demo (`seed-demo`)
+### Demo data (`seed-demo`)
 
-Ghi khoảng 5 tuần lịch sử mua sắm của nhà chị Lan (7 hóa đơn, tính lùi từ hôm nay) vào một tài khoản, đi qua đúng đường lưu hóa đơn thật:
+Writes about 5 weeks of shopping history (7 receipts, counted back from today) into one account, through the real
+receipt-saving path:
 
-1. Mở app, đăng nhập tài khoản demo một lần (để có `users/{uid}`). Lấy uid trong Firebase console → Authentication.
-2. Chạy job với `DEMO_UID`:
+1. Open the app and sign in to the demo account once (so `users/{uid}` exists). Get the uid in Firebase console →
+   Authentication.
+2. Run the job with `DEMO_UID`:
 
 ```bash
 gcloud run jobs execute mimi-job-seed-demo --region asia-southeast1 --update-env-vars DEMO_UID=<uid> --wait
 ```
 
-Nên chạy 1 đến 2 ngày trước buổi demo: Sữa tươi khi đó còn khoảng 2 ngày, Trứng gà sắp hết, Dầu gội còn khoảng 5 ngày. Chạy lại cùng ngày không ghi trùng.
+Run it 1 to 2 days before a demo. Running it again on the same day does not write duplicates.
 
-Bản mới deploy với `--no-traffic --tag canary` nên chưa ai dùng tới. Thử ở URL `canary` rồi mới chuyển traffic:
+New revisions deploy with `--no-traffic --tag canary`, so nobody uses them yet. Test on the `canary` URL, then move traffic:
 
 ```bash
 gcloud run services update-traffic mimi-api --region asia-southeast1 --to-tags canary=100
 ```
 
-## Thông báo trong nhà (hàng đợi `notify`)
+## Household notifications (`notify` queue)
 
-Gửi kế hoạch, cập nhật, hủy, mua xong, từ chối, món chưa mua sang kế hoạch mới: mỗi việc ghi một sự kiện
-vào `users/{uid}/events/{id}` trong cùng transaction với thay đổi, nên không mất. App đọc ở `GET /notifications`.
-Khi có hàng đợi, API đẩy thêm một task để `mimi-worker` gửi thư (tên task theo sự kiện, đẩy hai lần không gửi hai thư).
+Sending, updating or cancelling a plan, finishing or declining a purchase, moving unbought items to a new plan: each
+writes an event to `users/{uid}/events/{id}` in the same transaction as the change, so nothing is lost. The app reads
+them at `GET /notifications`. With a queue configured, the API also enqueues a task so `mimi-worker` sends the email
+(task names come from the event, so enqueuing twice never sends two emails).
 
 ```bash
-# Một lần cho mỗi project
+# Once per project
 gcloud tasks queues create notify --location asia-southeast1 \
   --max-attempts 5 --min-backoff 30s --max-backoff 10m --max-doublings 4
-# API cần quyền tạo task và "đóng vai" service account gọi worker
+# The API needs permission to create tasks and to act as the service account that calls the worker
 gcloud projects add-iam-policy-binding $PROJECT --member serviceAccount:sa-api@$PROJECT.iam.gserviceaccount.com --role roles/cloudtasks.enqueuer
 gcloud iam service-accounts add-iam-policy-binding sa-tasks@$PROJECT.iam.gserviceaccount.com \
   --member serviceAccount:sa-api@$PROJECT.iam.gserviceaccount.com --role roles/iam.serviceAccountUser
@@ -86,70 +97,71 @@ gcloud run services add-iam-policy-binding mimi-worker --region asia-southeast1 
   --member serviceAccount:sa-tasks@$PROJECT.iam.gserviceaccount.com --role roles/run.invoker
 ```
 
-Biến môi trường của `mimi-api`: `TASKS_QUEUE=projects/$PROJECT/locations/asia-southeast1/queues/notify`,
-`WORKER_URL` (URL của mimi-worker), `TASKS_SA_EMAIL=sa-tasks@...`. Không đặt `TASKS_QUEUE` thì thông báo chỉ hiện trong app.
-Worker trả 503 khi lỗi tạm thời để hàng đợi thử lại theo cấu hình trên, 204 khi đã gửi hoặc lỗi vĩnh viễn.
-Gửi thư thật cần nhà cung cấp email (bước 13).
+`mimi-api` environment: `TASKS_QUEUE=projects/$PROJECT/locations/asia-southeast1/queues/notify`, `WORKER_URL` (the
+mimi-worker URL), `TASKS_SA_EMAIL=sa-tasks@...`. Without `TASKS_QUEUE` notifications only appear in the app.
+The worker returns 503 on temporary errors so the queue retries as configured, and 204 when sent or on permanent errors.
+Real email needs an email provider.
 
-## Quay lại bản cũ (rollback)
+## Rollback
 
-Quay lại chỉ đổi **code** đang chạy. Dữ liệu trong Firestore giữ nguyên, người dùng không mất gì.
+A rollback only changes the running **code**. Firestore data stays as it is; users lose nothing.
 
-**Khi nào quay lại:** ngay sau một lần deploy mà app không mở được, lưu hóa đơn lỗi, tỷ lệ lỗi 5xx tăng rõ
-trên Cloud Monitoring, hoặc dữ liệu hiện sai. Quay lại trước, tìm nguyên nhân sau.
+**When:** right after a deploy where the app does not open, saving receipts fails, the 5xx rate clearly rises in Cloud
+Monitoring, or data shows wrong. Roll back first, investigate later.
 
-**Backend (Cloud Run giữ mọi revision cũ):**
+**Backend (Cloud Run keeps every old revision):**
 
 ```bash
-# 1. Xem các revision, bản đang nhận traffic nằm trên cùng
+# 1. List revisions; the one receiving traffic is on top
 gcloud run revisions list --service mimi-api --region asia-southeast1 --limit 5
 
-# 2. Chuyển 100% traffic về revision trước đó (thay tên cho đúng)
+# 2. Send 100% of traffic to the previous revision (use the right name)
 gcloud run services update-traffic mimi-api --region asia-southeast1 --to-revisions mimi-api-00042-abc=100
 
-# 3. Worker và job làm tương tự
+# 3. Same for the worker and jobs
 gcloud run services update-traffic mimi-worker --region asia-southeast1 --to-revisions mimi-worker-00017-xyz=100
-gcloud run jobs update mimi-job-digest --region asia-southeast1 --image <image của bản trước>
+gcloud run jobs update mimi-job-digest --region asia-southeast1 --image <previous image>
 ```
 
-**Frontend (Firebase Hosting giữ các bản đã phát hành):**
+**Frontend (Firebase Hosting keeps released versions):**
 
 ```bash
-firebase hosting:rollback            # về bản phát hành ngay trước
-# hoặc: Firebase console → Hosting → Release history → chọn bản → Rollback
+firebase hosting:rollback            # back to the previous release
+# or: Firebase console → Hosting → Release history → pick a release → Rollback
 ```
 
-PWA trên điện thoại sẽ nhận bản cũ ở lần mở app kế tiếp (service worker tự cập nhật).
+Installed PWAs get the old version the next time the app opens (the service worker updates itself).
 
-**Firestore rules và index:** deploy lại từ commit cũ:
+**Firestore rules and indexes:** redeploy from the old commit:
 
 ```bash
-git checkout <commit cũ> -- backend/firestore.rules backend/firestore.indexes.json
+git checkout <old commit> -- backend/firestore.rules backend/firestore.indexes.json
 firebase deploy --only firestore:rules,firestore:indexes
 ```
 
-**Luật để quay lại không làm hỏng dữ liệu:**
+**Rules so a rollback never breaks data:**
 
-1. Mọi thay đổi dữ liệu phải để **code cũ vẫn đọc được**: chỉ thêm ô mới, không đổi tên hay xóa ô cũ trong cùng một lần deploy.
-   Đổi tên thì làm hai lần: lần 1 ghi cả ô cũ lẫn ô mới, lần 2 (khi đã chắc không cần quay lại) mới bỏ ô cũ.
-2. Bước chuyển dữ liệu (`mimi job migrate`) chạy **sau** khi code mới đã ổn định, không chạy cùng lúc deploy.
-3. Sau khi quay lại, ghi vào `CHANGELOG.md`: giờ quay lại, revision nào, vì sao.
+1. Every data change must stay **readable by the old code**: only add new fields; never rename or delete old fields in
+   the same deploy. A rename takes two deploys: first write both old and new fields, then (once a rollback is no longer
+   needed) drop the old one.
+2. Data migrations (`mimi job migrate`) run **after** the new code is stable, never together with the deploy.
+3. After a rollback, record it in `CHANGELOG.md`: time, revision, reason.
 
-### Phiên bản dữ liệu (`schema_version`)
+### Data versions (`schema_version`)
 
-Mỗi `users/{uid}` có ô `schema_version`, cho biết dữ liệu của người đó đang ở phiên bản nào (hiện là 1).
-Mỗi người dùng chỉ có một ô số này, nên dữ liệu không phình ra.
-Danh sách bước chuyển nằm ở `internal/gcp/fsstore/migrate.go`.
+Each `users/{uid}` has a `schema_version` field saying which version that person's data is at (currently 1). It is one
+number per user, so data does not grow. Migration steps live in `internal/gcp/fsstore/migrate.go`.
 
-- **Khi đổi cách lưu:** thêm một bước có `Version` tiếp theo. Bước đó phải chạy lại nhiều lần được mà không hỏng.
-- **Khi bước chạy:** lúc người dùng đăng nhập mà dữ liệu còn ở bản cũ. Người lâu không đăng nhập thì chạy job:
+- **When the storage format changes:** add a step with the next `Version`. The step must be safe to run many times.
+- **When steps run:** when a user signs in with data at an older version. For users who have not signed in for a long
+  time, run the job:
 
 ```bash
-gcloud run jobs deploy mimi-job-migrate --image ... --args job,migrate   # một lần
+gcloud run jobs deploy mimi-job-migrate --image ... --args job,migrate   # once
 gcloud run jobs execute mimi-job-migrate --region asia-southeast1
 ```
 
-- **Sau khi quay lại bản cũ:** code cũ gặp dữ liệu có phiên bản mới hơn thì để nguyên, không hạ phiên bản.
+- **After rolling back:** old code that meets data with a newer version leaves it as is and never downgrades it.
 
-**Diễn tập:** làm thử một lần trên project dev trước demo: deploy bản mới, quay lại revision cũ,
-kiểm tra app vẫn mở và dữ liệu còn nguyên.
+**Rehearsal:** try it once on a dev project before a demo: deploy a new version, roll back to the old revision, check the
+app still opens and the data is intact.

@@ -1,39 +1,41 @@
-# Quy tắc dùng AI agent với Google Cloud (Section 17)
+# Rules for AI agents working with Google Cloud (Section 17)
 
-Áp dụng cho mọi AI agent (Claude Code, Gemini CLI, MCP, script tự động...) làm việc với các project
-Google Cloud/Firebase của Mimi (`mimi-food-devpost`, `mimi-1-5`).
+Applies to every AI agent (Claude Code, Gemini CLI, MCP, automated scripts...) that works with Mimi's Google
+Cloud/Firebase projects (`mimi-food-devpost`, `mimi-1-5`).
 
-Căn cứ: [Google Cloud Service Specific Terms](https://cloud.google.com/terms/service-terms), Section 17
-"Google Cloud Platform Access Tools", hiệu lực 01/01/2027. Bản rà soát: ngày 25/11/2026.
+Basis: [Google Cloud Service Specific Terms](https://cloud.google.com/terms/service-terms), Section 17
+"Google Cloud Platform Access Tools", effective 2027-01-01. Reviewed on 2026-11-25.
 
-## Thông tin bị giới hạn
+## Restricted information
 
-"Google Technical Information" là thông tin **về dịch vụ Google Cloud** lấy qua API, CLI, MCP, console:
-IAM, kiến trúc/topology, chi phí và billing, tool schema, cấu hình dịch vụ, tóm tắt hoặc kết luận rút ra
-từ đó, và mẫu lỗi rút ra từ các lần gọi API. Dữ liệu của Mimi và người dùng (Customer Data) không thuộc loại này.
+"Google Technical Information" is information **about Google Cloud services** obtained through APIs, CLIs, MCP or the
+console: IAM, architecture/topology, costs and billing, tool schemas, service configuration, summaries or conclusions
+drawn from them, and error patterns derived from API calls. Mimi's and its users' data (Customer Data) is not in
+this category.
 
-## Quy tắc
+## Rules
 
-1. **Chỉ ghi quyết định, không ghi output thô.** Memory dự án, CLAUDE.md, tài liệu trong repo chỉ ghi
-   quyết định và lý do (ví dụ "web dùng Vertex AI để dùng credit dùng thử"). Không dán kết quả
-   `gcloud`/`firebase` CLI, IAM policy, danh sách service account, danh sách secret, hóa đơn hay số liệu chi phí.
-2. **Tối đa 30 ngày.** Ghi chú tạm có thông tin kỹ thuật Google Cloud (ví dụ khi đang debug deploy) phải
-   xóa trong vòng 30 ngày, và xóa ngay khi ngắt kết nối hoặc thu hồi quyền của agent.
-3. **Chỉ dùng cho việc đang được giao.** Không dò quét hay liệt kê hàng loạt API/MCP ngoài việc cần cho
-   nhiệm vụ. Không dùng thông tin đó để training, fine-tune, làm bộ dữ liệu đánh giá hay distillation.
-4. **Quyền tối thiểu.** Agent không dùng tài khoản Owner. Khi agent cần chạy lệnh trên Google Cloud, dùng
-   service account riêng chỉ có các role cần cho việc đó, có hạn (xem bên dưới), và thu hồi khi xong.
-   Không đưa key/credential của Google Cloud cho agent bên thứ ba lưu giữ.
-5. **Log của app.** Nhật ký hybrid trên Android (`mimi-events.jsonl`) tự xóa dòng cũ hơn 30 ngày
-   (`android/.../data/LogRetention.kt`). Log mới có lỗi/độ trễ của lần gọi Cloud cũng phải có hạn xóa ≤ 30 ngày.
+1. **Record decisions, not raw output.** Project memory, CLAUDE.md and repository docs only record decisions and their
+   reasons (for example "the web app uses Vertex AI to spend the trial credit"). Do not paste `gcloud`/`firebase` CLI
+   output, IAM policies, service account lists, secret lists, invoices or cost figures.
+2. **30 days at most.** Temporary notes that contain Google Cloud technical information (for example while debugging a
+   deploy) must be deleted within 30 days, and immediately when the agent is disconnected or its access is revoked.
+3. **Only for the task at hand.** Do not scan or bulk-list APIs/MCP beyond what the task needs. Do not use that
+   information for training, fine-tuning, evaluation datasets or distillation.
+4. **Least privilege.** Agents never use an Owner account. When an agent needs to run commands on Google Cloud, use a
+   dedicated service account with only the roles that task needs, time-limited (see below), and revoke it afterwards.
+   Do not hand Google Cloud keys or credentials to a third-party agent to keep.
+5. **App logs.** The Android hybrid log (`mimi-events.jsonl`) deletes lines older than 30 days automatically
+   (`android/.../data/LogRetention.kt`). Any new log that records Cloud call errors or latency must also be deleted
+   within 30 days.
 
-## Cấp quyền tối thiểu cho agent (làm trên console)
+## Granting an agent least privilege (in the console)
 
-Hiện agent (Claude) không giữ credential Google Cloud; người dùng tự chạy script deploy trong Cloud Shell.
-Nếu sau này cần cho agent chạy lệnh:
+Today the agent (Claude) holds no Google Cloud credentials; the user runs the deploy scripts in Cloud Shell. If an
+agent ever needs to run commands:
 
-1. IAM & Admin → Service Accounts → tạo `agent-readonly` (hoặc tên theo việc).
-2. Chỉ gán role cần cho việc đó, ví dụ `roles/viewer` để đọc, `roles/firebasehosting.admin` chỉ khi deploy Hosting.
-   Không gán `roles/owner` hay `roles/editor`.
-3. Ưu tiên cho mượn quyền ngắn hạn (impersonation / IAM Conditions có hạn) thay vì tải file key JSON.
-4. Xong việc thì xóa role hoặc tắt service account.
+1. IAM & Admin → Service Accounts → create `agent-readonly` (or a name for the task).
+2. Grant only the roles the task needs, for example `roles/viewer` to read, `roles/firebasehosting.admin` only to
+   deploy Hosting. Never `roles/owner` or `roles/editor`.
+3. Prefer short-lived access (impersonation / time-bound IAM Conditions) over downloading a JSON key.
+4. When done, remove the role or disable the service account.
