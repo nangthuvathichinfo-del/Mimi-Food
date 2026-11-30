@@ -5,6 +5,7 @@
 export function friendlyAIError(cause: unknown): string {
   const raw = cause instanceof Error ? cause.message : String(cause);
   const m = raw.toLowerCase();
+  if (raw.startsWith("You're offline")) return raw;
   if (typeof navigator !== "undefined" && navigator.onLine === false)
     return "You're offline, and this device can't analyze the photo on its own. Connect to the internet and try again.";
   if (m.includes("app-check") || m.includes("app check") || m.includes("appcheck"))
