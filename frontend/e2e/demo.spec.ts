@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-// Kịch bản demo đã chốt (notes/kich-ban-demo.md), chạy trên bản thử với dữ liệu mẫu.
+// Approved demo script (docs/mimi15/demo-script.md), run on the preview build with sample data.
 // Mỗi bước kiểm tra đúng điều người xem demo sẽ thấy.
 
 async function signIn(page: Page) {

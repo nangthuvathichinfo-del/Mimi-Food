@@ -629,15 +629,15 @@ Branch `deploy/app-check`, stacked on PR #36.
 
 - PR #2 (merged, `8ecf6a8`): screens 0–6 from the approved mockups.
 - PR #3: one-file prototype, Shopping basket, "Add to which plan?" sheet, delete plan, edit item rows with tick and trash icons, Order history with every receipt.
-- Description of the app as it runs: `notes/mimi-1-5-tong-the.md` (team project files). Its section 11 records each piece of feedback and change by time.
-- Screen → file map: `notes/ban-do-frontend.md` (team project files).
+- Description of the app as it runs: `docs/mimi15/mimi-1-5-overview.md`. Its section 11 records each piece of feedback and change by time.
+- Screen → file map: `docs/mimi15/frontend-map.md`.
 
 ### How it was checked
 - `go test ./...` and `npm run build` pass.
 - Each screen tried with an automated browser on sample data, no console errors. Screenshots in `assets/mimi15-man-0-4`, `man-5`, `man-6`.
 
 ### Remaining
-- Step 6: 4 P1 tasks (`notes/buoc-6-de-xuat.md`).
+- Step 6: 4 P1 tasks (`docs/mimi15/step-6-proposal.md`).
 - Step 8: 3 data changes (`notes/data-model-1-5.md`).
 
 ---
