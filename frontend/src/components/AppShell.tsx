@@ -62,7 +62,7 @@ export function TopBar({ title, sub, variant = "main", showTitle = false }: { ti
 const NAV = [
   { to: "/spending", label: m15.home.tiles.spending, Icon: BookOpen },
   { to: "/items", label: m15.home.tiles.items, Icon: Package },
-  { to: "/scan", label: t.nav.scan, Icon: ScanLine, scan: true },
+  { to: "/scan/choose", label: t.nav.scan, Icon: ScanLine, scan: true },
   { to: "/plan", label: m15.home.tiles.plan, Icon: ClipboardList },
   { to: "/settings", label: t.nav.settings, Icon: Settings },
 ];
