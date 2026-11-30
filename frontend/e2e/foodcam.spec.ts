@@ -26,6 +26,13 @@ test("Scan Food: Chụp ảnh mở camera trong app, chụp xong có ảnh để
   const cam = page.getByRole("dialog");
   await expect(cam.locator("video")).toBeVisible();
   await expect.poll(() => cam.locator("video").evaluate((v: HTMLVideoElement) => v.videoWidth)).toBeGreaterThan(0);
+  // Không phần nào của màn món ăn (khung xem trước, nút) được đè lên camera.
+  const onTop = await page.evaluate(() => {
+    const v = document.querySelector("[role=dialog] video")!.getBoundingClientRect();
+    const el = document.elementFromPoint(v.left + v.width / 2, v.top + v.height / 2);
+    return Boolean(el?.closest("[role=dialog]"));
+  });
+  expect(onTop).toBe(true);
   await cam.getByRole("button", { name: "Chụp ảnh" }).click();
 
   await expect(page.getByRole("dialog")).toHaveCount(0);
