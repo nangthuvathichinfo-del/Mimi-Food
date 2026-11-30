@@ -43,7 +43,10 @@ Firebase AI Logic is imported and called at runtime on both platforms:
 | Android | `com.google.firebase:firebase-ai` 18.2.0 + `firebase-ai-ondevice` 16.0.0-beta08 (Gemini Nano on AICore), `@Generable` structured output | [`android/app/src/main/java/app/mimi/food/ai/HybridFoodEngine.kt`](android/app/src/main/java/app/mimi/food/ai/HybridFoodEngine.kt), [`ReceiptReader.kt`](android/app/src/main/java/app/mimi/food/ai/ReceiptReader.kt), [`FoodResult.kt`](android/app/src/main/java/app/mimi/food/ai/FoodResult.kt) |
 
 App Check protects every cloud call (reCAPTCHA Enterprise on the web, the debug provider in the contest APK, which
-the rules allow). Cloud Gemini runs on the Vertex AI backend of Firebase AI Logic.
+the rules allow). Cloud Gemini runs on the Vertex AI backend of Firebase AI Logic. On a phone whose App Check debug
+token is not registered (for example a judge's phone), the app's native Cloud call is rejected; the app then asks
+Gemini Cloud through the web app's own Firebase AI Logic (reCAPTCHA Enterprise App Check), so Mimi Scan Food still
+works. Gemini Nano still runs natively on the phone. See [`frontend/src/food/ai/nativeEngine.ts`](frontend/src/food/ai/nativeEngine.ts).
 
 ### Mimi Scan Food: the hybrid flow
 
