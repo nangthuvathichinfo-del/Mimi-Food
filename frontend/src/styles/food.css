@@ -15,8 +15,10 @@
 .food__h3 { font-size: var(--fs-lg); margin: var(--s3) 0 0; }
 .food__sub, .food__tip, .food__privacy, .food__disclaimer { color: var(--ink-soft); font-size: var(--fs-sm); margin: 0; }
 .food__privacy, .food__disclaimer { font-size: var(--fs-xs); }
-.food__preview { aspect-ratio: 4 / 3; border-radius: 22px; background: var(--paper); border: 2px dashed var(--sky-line); display: grid; place-items: center; color: var(--ink-faint); overflow: hidden; }
-.food__preview img { width: 100%; height: 100%; object-fit: contain; } /* hiện cả ảnh, không cắt mất món ăn ở mép */
+.food__preview { position: relative; aspect-ratio: 4 / 3; border-radius: 22px; background: var(--paper); border: 2px dashed var(--sky-line); display: grid; place-items: center; color: var(--ink-faint); overflow: hidden; }
+/* Hiện cả ảnh, không cắt món ở mép. position: absolute vì height: 100% không bám được khung aspect-ratio trong grid:
+   ảnh dọc bị kéo cao theo tỉ lệ gốc rồi bị cắt, chỉ còn nửa trên (lỗi 30/11). */
+.food__preview img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
 .food__preview--small { aspect-ratio: 16 / 9; border-style: solid; }
 .food__actions { display: flex; flex-direction: column; gap: var(--s2); }
 .food__actions .btn { display: inline-flex; gap: 8px; justify-content: center; align-items: center; }
