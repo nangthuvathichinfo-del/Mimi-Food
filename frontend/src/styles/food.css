@@ -144,3 +144,6 @@
 .food__nano-actions { display: flex; gap: var(--s2); flex-wrap: wrap; }
 .food__nanobar { height: 6px; border-radius: 3px; background: var(--sky-line); overflow: hidden; }
 .food__nanobar span { display: block; height: 100%; background: var(--blue, #2F6BFF); transition: width .3s; }
+
+/* Màn camera của Mimi Scan Food (FoodCamera): phủ kín, trên mọi phần của màn món ăn. */
+.food__camera { z-index: 50; }

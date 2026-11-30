@@ -4,6 +4,7 @@
  */
 import { IngredientIcon } from "../food/IngredientIcon";
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Link, useNavigate } from "react-router-dom";
 import { Camera, Check, ChevronRight, ChevronUp, Cpu, Cloud, History, ImagePlus, Loader2, Pencil, Plus, Receipt, Trash2, Utensils, X } from "lucide-react";
 import { MainFrame, TopBar } from "../components/AppShell";
@@ -362,8 +363,9 @@ function FoodCamera({ onShot, onClose, onLibrary, onSystem }: { onShot: (f: File
       setBusy(false);
     }
   }
-  return (
-    <main className="scan" role="dialog" aria-modal="true" aria-label={ft.pick.title}>
+  // Gắn thẳng vào <body> và nằm trên cùng: khung xem trước (position: relative) của màn món ăn không được đè lên camera.
+  return createPortal(
+    <main className="scan food__camera" role="dialog" aria-modal="true" aria-label={ft.pick.title}>
       <div className="scan__top">
         <button type="button" className="icon-btn" aria-label={ft.pick.camClose} onClick={onClose}><X size={26} aria-hidden /></button>
       </div>
@@ -384,7 +386,8 @@ function FoodCamera({ onShot, onClose, onLibrary, onSystem }: { onShot: (f: File
         <button type="button" className="shutter" aria-label={ft.pick.shutter} onClick={failed ? onSystem : shoot} disabled={busy || (!failed && !stream)} />
         <span />
       </div>
-    </main>
+    </main>,
+    document.body,
   );
 }
 
