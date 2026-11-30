@@ -7,6 +7,14 @@ pre-existing Mimi (PayPal competition era).
 
 ---
 
+## 2026-11-30 · Dish name is never a meal time (prompt food-v4, web + Android)
+
+- Problem: for a lunchbox photo with several separate foods, Gemini Nano returned "Breakfast" as the dish name.
+- Prompt food-v4 (web `foodResult.ts`, Android `Prompts.kt`): never use a meal time or generic word (Breakfast, Lunch, Dinner, Snack, Meal, Food) as the dish name; for several separate foods, name it after the 2 or 3 main foods and ask the user to confirm. The Cloud draft check says the same.
+- Code guard (web `parseFoodResult`, Android `FoodResult.sanitized()`): if the model still returns a generic name, use the first real alternative, otherwise a name built from the visible ingredients ("Eggs with Grapes & Broccoli"), and set needsConfirmation so the Review screen asks the user. Real dish names such as "American Breakfast" or "Breakfast Burrito" are not touched.
+- Checked: web `tsc -b`, build, e2e `dishname.spec.ts` + `food.spec.ts`; Android unit test `DishNameTest.kt` (runs in Android CI).
+- Needs a web redeploy and a new APK for the Android app.
+
 ## 2026-11-29 (evening) · Mimi Scan Receipt with Nano in the Android app (APK 0.6)
 
 - The Android app has a new task `receipt-read` in the native bridge (`NativeBridge.kt`, `ReceiptReader.kt`, `Receipt.kt`): Firebase AI Logic for Android in PREFER_ON_DEVICE mode; Gemini Nano on AICore reads the receipt photo (1536 px) into text lines, with the same prompt and checks as the web. If Nano fails or the result is unusable, the Cloud is asked (ONLY_IN_CLOUD). The "read by" label comes from inferenceSource.

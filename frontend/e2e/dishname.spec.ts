@@ -1,7 +1,7 @@
 /** Chuẩn hoá tên món ăn (src/food/dishName.ts) — test thuần, không mở trình duyệt. */
 import { expect, test } from "@playwright/test";
 import { canonicalDishName, dishKey, uniqueDishNames } from "../src/food/dishName";
-import { parseFoodResult } from "../src/food/ai/foodResult";
+import { isGenericDishName, parseFoodResult } from "../src/food/ai/foodResult";
 import { parseSuggestions } from "../src/food/ai/suggest";
 
 test("title case, & cho hai thành phần chính, từ nối viết thường", () => {
@@ -61,4 +61,19 @@ test("dishNames.json: tên đã chuẩn hoá, không trùng, không tên thươn
   expect(new Set(names.map(dishKey)).size).toBe(names.length);
   for (const n of ["Eggs on Toast", "Chicken & Rice with Broccoli", "Turkey Sandwich", "Salmon with Potatoes", "Oatmeal with Banana"]) expect(names).toContain(n);
   expect(names.some((n) => /big mac|whopper|mcdonald|burger king/i.test(n))).toBe(false);
+});
+
+test("tên bữa chung (Breakfast, Lunch…) không dùng làm tên món", () => {
+  for (const g of ["Breakfast", "lunch", "Kids Lunch", "Healthy Meal", "Snack", "Lunchbox", "Bento Box"]) expect(isGenericDishName(g)).toBe(true);
+  for (const d of ["American Breakfast", "Breakfast Burrito", "Breakfast Sandwich", "Eggs on Toast"]) expect(isGenericDishName(d)).toBe(false);
+  const base = { isFood: true, visibleIngredients: ["eggs", "grapes", "broccoli", "carrot sticks"], portionSize: "small", needsConfirmation: false };
+  const a = parseFoodResult({ ...base, dishName: "Breakfast", alternatives: [] });
+  expect(a.dishName).toBe("Eggs with Grapes & Broccoli");
+  expect(a.needsConfirmation).toBe(true);
+  const b = parseFoodResult({ ...base, dishName: "Lunch", alternatives: ["Snack", "kids bento with eggs and veggies"] });
+  expect(b.dishName).toBe("Kids Bento with Eggs & Veggies");
+  expect(b.alternatives).not.toContain("Snack");
+  const c = parseFoodResult({ ...base, dishName: "American Breakfast", alternatives: [] });
+  expect(c.dishName).toBe("American Breakfast");
+  expect(c.needsConfirmation).toBe(false);
 });
