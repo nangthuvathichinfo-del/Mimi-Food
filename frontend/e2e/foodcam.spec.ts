@@ -26,6 +26,7 @@ test("Scan Food: Chụp ảnh mở camera trong app, chụp xong có ảnh để
   const cam = page.getByRole("dialog");
   await expect(cam.locator("video")).toBeVisible();
   await expect.poll(() => cam.locator("video").evaluate((v: HTMLVideoElement) => v.videoWidth)).toBeGreaterThan(0);
+<<<<<<< HEAD
   // Không phần nào của màn món ăn (khung xem trước, nút) được đè lên camera.
   const onTop = await page.evaluate(() => {
     const v = document.querySelector("[role=dialog] video")!.getBoundingClientRect();
@@ -33,6 +34,8 @@ test("Scan Food: Chụp ảnh mở camera trong app, chụp xong có ảnh để
     return Boolean(el?.closest("[role=dialog]"));
   });
   expect(onTop).toBe(true);
+=======
+>>>>>>> origin/claude/project-thread-jbn4zc
   await cam.getByRole("button", { name: "Chụp ảnh" }).click();
 
   await expect(page.getByRole("dialog")).toHaveCount(0);
