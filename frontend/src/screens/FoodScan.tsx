@@ -3,12 +3,13 @@
  * Scan Receipt giữ nguyên luồng cũ (/scan). Scan Food không tạo giao dịch, không trừ kho.
  */
 import { IngredientIcon } from "../food/IngredientIcon";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { Link, useNavigate } from "react-router-dom";
 import { Camera, Check, ChevronRight, ChevronUp, Cpu, Cloud, History, ImagePlus, Loader2, Pencil, Plus, Receipt, Trash2, Utensils, X } from "lucide-react";
 import { MainFrame, TopBar } from "../components/AppShell";
 import { ft } from "../i18n/food";
+import { downloadNano, nanoState, startNanoEarly, subscribeNano } from "../food/nanoEarly";
 import { APP_CHECK_FALLBACK_EVENT, isAppCheckFallbackStep } from "../food/ai/nativeEngine";
 import { compressReceiptImage, grabFrame } from "../lib/image";
 import { SYSTEM_CAMERA, useCamera } from "../lib/camera";
@@ -245,28 +246,18 @@ function DeviceLine({ device, onRecheck }: { device: FoodDevice | null | "checki
   );
 }
 
-type NanoBridge = { nanoStatus?: () => Promise<string>; nanoDownload?: (onProgress: (pct: number) => void) => Promise<string> };
 const LATER_KEY = "mimi.nano.later";
 
 /**
- * App Android: Gemini Nano do Android (AICore) quản lý, SDK không tự tải. Màn Scan Food tự kiểm tra và mời
- * người dùng tải ngay tại đây (không bắt vào AI Diagnostics). Chưa có Nano thì ảnh vẫn đi Cloud.
+ * App Android: Gemini Nano do Android (AICore) quản lý. App đã kiểm tra và yêu cầu tải ngay lúc mở
+ * (food/nanoEarly.ts); màn này hiện trạng thái / tiến độ chung đó. Chưa có Nano thì ảnh vẫn đi Cloud.
  */
 function NativeNano() {
-  const bridge = (window as unknown as { mimiNativeAI?: NanoBridge }).mimiNativeAI;
-  const [st, setSt] = useState<"checking" | "AVAILABLE" | "DOWNLOADABLE" | "DOWNLOADING" | "UNAVAILABLE" | "FAILED" | "OTHER">("checking");
-  const [pct, setPct] = useState(-1);
+  const { st, pct } = useSyncExternalStore(subscribeNano, nanoState);
   const [later, setLater] = useState(() => { try { return sessionStorage.getItem(LATER_KEY) === "1"; } catch { return false; } });
-  useEffect(() => {
-    if (!bridge?.nanoStatus) return setSt("OTHER");
-    bridge.nanoStatus().then((s) => setSt(["AVAILABLE", "DOWNLOADABLE", "DOWNLOADING", "UNAVAILABLE"].includes(s) ? (s as typeof st) : "OTHER"), () => setSt("OTHER"));
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { void startNanoEarly(); }, []);
   const n = ft.nano;
-  const start = () => {
-    if (!bridge?.nanoDownload) return;
-    setSt("DOWNLOADING"); setPct(-1);
-    bridge.nanoDownload((p) => setPct(p)).then(() => setSt("AVAILABLE"), () => setSt("FAILED"));
-  };
+  const start = () => void downloadNano();
   if (st === "checking" || st === "OTHER") return null;
   if (st === "AVAILABLE") return <p className="food__device food__device--available" role="status"><Cpu size={14} aria-hidden /><span>{n.readyApp}</span></p>;
   if (st === "UNAVAILABLE") return <p className="food__device" role="status"><Cloud size={14} aria-hidden /><span>{n.unavailableApp}</span></p>;

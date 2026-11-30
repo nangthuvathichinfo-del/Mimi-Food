@@ -101,9 +101,9 @@ async function nativeThenCloud<T>(task: InferenceStep["task"], native: () => Pro
 }
 
 export function nativeEngine(bridge: Bridge, fallback?: CloudFallback): FoodAIEngine {
-  // Trạng thái Nano hỏi một lần rồi nhớ (AVAILABLE / DOWNLOADABLE / ...); lỗi hay quá 3 giây thì coi như chưa có.
+  // Trạng thái Nano: nhớ khi đã AVAILABLE; chưa có (đang tải...) thì lần sau hỏi lại. Lỗi hay quá 3 giây thì coi như chưa có.
   let nano: Promise<boolean> | null = null;
-  const nanoReady = () => (nano ??= bridge.nanoStatus ? timeout(bridge.nanoStatus(), 3_000).then((s) => s === "AVAILABLE", () => { nano = null; return false; }) : Promise.resolve(true));
+  const nanoReady = () => (nano ??= bridge.nanoStatus ? timeout(bridge.nanoStatus(), 3_000).then((s) => { if (s !== "AVAILABLE") nano = null; return s === "AVAILABLE"; }, () => { nano = null; return false; }) : Promise.resolve(true));
   const call = async <T>(task: InferenceStep["task"], payload: unknown): Promise<StepResult<T>> => {
     if (!online() && !(await nanoReady())) throw new Error(OFFLINE_NO_NANO);
     return JSON.parse(await timeout(bridge.run(task, JSON.stringify(payload)), NATIVE_TIMEOUT_MS[task]));
