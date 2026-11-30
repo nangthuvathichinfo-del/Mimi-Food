@@ -44,3 +44,34 @@ test("App Android: native AI lỗi App Check thì Scan Food vẫn ra kết quả
   await expect(page.getByText(/installed outside Google Play/).first()).toBeAttached();
   expect(errors).toEqual([]);
 });
+
+// 30/11: tắt mạng trên máy không có Nano, màn phân tích quay mãi. Giờ báo ngay, không gọi app.
+test("App Android: mất mạng, không có Nano thì báo ngay thay vì quay mãi", async ({ page, context }) => {
+  await page.addInitScript(() => {
+    const w = window as unknown as Record<string, unknown>;
+    w.__nativeCalls = [] as string[];
+    w.mimiNativeAI = {
+      run: (task: string) => { (w.__nativeCalls as string[]).push(task); return new Promise(() => {}); }, // treo như SDK không có mạng
+      info: () => ({ platform: "android", mode: "PREFER_ON_DEVICE", device: "test", app: "0.7" }),
+      nanoStatus: () => Promise.resolve("UNAVAILABLE"),
+    };
+  });
+  await page.goto("/?ui=vi");
+  await page.locator("input[type=email]").fill("lan@gmail.com");
+  await page.locator("input").nth(1).fill("Lan");
+  await page.getByRole("button", { name: "Nhận link đăng nhập" }).click();
+  await page.getByText("Mở link (bản thử)").click();
+  await expect(page.getByText("Chào Lan!")).toBeVisible();
+  await page.getByText("QUÉT", { exact: true }).click();
+  await page.getByRole("link", { name: /^Quét món ăn/ }).click();
+  const shot = await page.screenshot({ type: "jpeg" });
+  await page.locator("input[type=file]").nth(1).setInputFiles({ name: "meal.jpg", mimeType: "image/jpeg", buffer: shot });
+  // Tải trước chunk AI khi còn mạng (bản thật: service worker đã lưu sẵn).
+  await page.evaluate(() => import("/src/food/ai/engine.ts").catch(() => null));
+  await context.setOffline(true);
+  await page.getByRole("button", { name: "Phân tích món" }).click();
+  await expect(page.getByRole("alert")).toContainText("offline", { timeout: 5_000 });
+  const calls = await page.evaluate(() => (window as unknown as { __nativeCalls: string[] }).__nativeCalls);
+  expect(calls).toEqual([]);
+  await context.setOffline(false);
+});

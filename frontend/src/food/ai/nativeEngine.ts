@@ -10,7 +10,7 @@
  * Mọi lần gọi đều ghi vào S05 (earlierSteps) để thấy rõ đường đi.
  */
 import type { InferenceStep } from "../types";
-import type { FoodAIEngine, MealAnalysis, StepResult } from "./engine";
+import type { FoodAIEngine, MealAnalysis, Normalized, StepResult } from "./engine";
 import { StepError } from "./webHybridEngine";
 
 async function blobToBase64(b: Blob): Promise<string> {
@@ -20,7 +20,25 @@ async function blobToBase64(b: Blob): Promise<string> {
   return btoa(s);
 }
 
-type Bridge = { run(task: string, payload: string): Promise<string> };
+type Bridge = { run(task: string, payload: string): Promise<string>; nanoStatus?: () => Promise<string> };
+
+/**
+ * Giới hạn chờ phía web cho mỗi lời gọi native (30/11: tắt mạng trên Samsung, màn phân tích quay 4 phút).
+ * App có giới hạn 45 giây mỗi lần gọi, nhưng một lời gọi SDK không có mạng có thể treo mà không hủy được.
+ * Ảnh: Nano (45 s) + Cloud (45 s) trong app, cộng thêm chút dư.
+ */
+export const NATIVE_TIMEOUT_MS: Record<InferenceStep["task"], number> = {
+  "image-analysis": 95_000, "ingredient-normalization": 50_000, "dish-pick": 25_000, "meal-suggestion": 50_000,
+};
+/** Mất mạng mà máy không có Gemini Nano sẵn sàng: báo ngay, không gọi app. */
+export const OFFLINE_NO_NANO = "You're offline, and this phone can't analyze the photo on its own (Gemini Nano isn't ready). Connect to the internet and try again.";
+
+function timeout<T>(p: Promise<T>, ms: number): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const t = setTimeout(() => reject(new Error(`The app's AI took too long to answer (over ${Math.round(ms / 1000)} s).`)), ms);
+    p.then((v) => { clearTimeout(t); resolve(v); }, (e) => { clearTimeout(t); reject(e); });
+  });
+}
 /** Engine Cloud dự phòng (bản live: webHybridEngine; bản thử: mockEngine). */
 export type CloudFallback = () => Promise<FoodAIEngine>;
 
@@ -83,7 +101,13 @@ async function nativeThenCloud<T>(task: InferenceStep["task"], native: () => Pro
 }
 
 export function nativeEngine(bridge: Bridge, fallback?: CloudFallback): FoodAIEngine {
-  const call = async <T>(task: string, payload: unknown): Promise<StepResult<T>> => JSON.parse(await bridge.run(task, JSON.stringify(payload)));
+  // Trạng thái Nano hỏi một lần rồi nhớ (AVAILABLE / DOWNLOADABLE / ...); lỗi hay quá 3 giây thì coi như chưa có.
+  let nano: Promise<boolean> | null = null;
+  const nanoReady = () => (nano ??= bridge.nanoStatus ? timeout(bridge.nanoStatus(), 3_000).then((s) => s === "AVAILABLE", () => { nano = null; return false; }) : Promise.resolve(true));
+  const call = async <T>(task: InferenceStep["task"], payload: unknown): Promise<StepResult<T>> => {
+    if (!online() && !(await nanoReady())) throw new Error(OFFLINE_NO_NANO);
+    return JSON.parse(await timeout(bridge.run(task, JSON.stringify(payload)), NATIVE_TIMEOUT_MS[task]));
+  };
   const cloud = <T>(f: (e: FoodAIEngine) => Promise<StepResult<T>>) => (fallback ? async () => f(await fallback()) : null);
   return {
     name: "native",
@@ -104,7 +128,7 @@ export function nativeEngine(bridge: Bridge, fallback?: CloudFallback): FoodAIEn
         return r; // Cloud web cũng lỗi: giữ kết quả Nano (S04 vẫn hỏi người dùng xác nhận).
       }
     },
-    normalizeIngredients: (names) => nativeThenCloud("ingredient-normalization", () => call("ingredient-normalization", { names }), cloud((e) => e.normalizeIngredients(names))),
+    normalizeIngredients: (names) => nativeThenCloud("ingredient-normalization", () => call<Normalized>("ingredient-normalization", { names }), cloud((e) => e.normalizeIngredients(names))),
     // App Android dựng cùng prompt dish-pick-v1 (DishPick.kt) và trả {value: số món}.
     pickDish: (input) => nativeThenCloud("dish-pick", () => call<number>("dish-pick", input), cloud((e) => e.pickDish(input))),
   };
