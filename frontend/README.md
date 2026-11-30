@@ -1,87 +1,98 @@
-# Mimi web (React + Vite, PWA trên Firebase Hosting)
+# Mimi web (React + Vite, PWA on Firebase Hosting)
 
-Khung frontend theo ADR-003: PWA tĩnh trên Firebase Hosting, mọi lời gọi đi qua `/api/**`
-(Hosting rewrite sang Cloud Run `mimi-api`), không CORS.
+Frontend per ADR-003: a static PWA on Firebase Hosting; every call goes through `/api/**` (Hosting rewrite to the Cloud
+Run service `mimi-api`), no CORS.
 
-## Chạy thử
+## Hybrid AI (#BuildHybridAI)
+
+- `src/hybrid/hybridModel.ts`: shared Firebase AI Logic layer (`firebase/ai`, `InferenceMode`, Gemini Nano on the device
+  + Gemini Cloud fallback, reads `inferenceSource`).
+- `src/food/`: Mimi Scan Food and What Should I Eat Today? (`ai/engine.ts` picks the web hybrid engine, the native
+  Android bridge `window.mimiNativeAI`, or the labelled mock engine).
+- `src/hybrid/receiptHybrid.ts`, `src/hybrid/receiptNano.ts`: Mimi Scan Receipt reading through hybrid inference.
+- `ai-check.html` + `src/hybrid/gate1.ts`: on-device check page (`npm run build:gate1`).
+
+## Try it
 
 ```bash
 npm install
-cp .env.example .env      # để VITE_API_MODE=mock: chạy bằng dữ liệu mẫu, không cần Firebase
+cp .env.example .env      # keep VITE_API_MODE=mock: sample data, no Firebase needed
 npm run dev               # http://localhost:5173
 ```
 
-Ở chế độ mock: nhập email bất kỳ, bấm "Nhận link đăng nhập", rồi bấm "Mở link (bản thử)".
+In mock mode: enter any email, tap "Continue with email", then "Open link (demo)".
 
-Chạy với backend Go ở máy: `VITE_API_MODE=live`, điền cấu hình Firebase, chạy
-`firebase emulators:start --only auth,firestore` và `go run ./cmd/mimi serve-api` (cổng 8080).
-Vite proxy `/api` sang 8080.
+With the Go backend locally: `VITE_API_MODE=live`, fill in the Firebase config, run
+`firebase emulators:start --only auth,firestore` and `go run ./cmd/mimi serve-api` (port 8080).
+Vite proxies `/api` to 8080.
 
-## Mimi Online (PayPal sandbox)
+## Mimi Online (PayPal sandbox, pre-existing feature)
 
-Kế hoạch → "Để Mimi mua online" → giỏ ở cửa hàng sandbox, kiểm tra Ủy quyền (ALLOW / ASK / BLOCK)
-→ thanh toán PayPal → Đơn hàng (mô phỏng giao) → chụp ảnh hàng nhận, xác nhận số lượng → Refund nếu thiếu.
+Plan → "Let Mimi buy online" → basket at the sandbox store, permission check (ALLOW / ASK / BLOCK)
+→ PayPal payment → Orders (simulated delivery) → photo of the delivered goods, confirm quantities → refund if missing.
 
-- Có `VITE_PAYPAL_CLIENT_ID` (sandbox): dùng PayPal Buttons thật, backend phải chạy `PAYPAL_MODE=sandbox`
-  với cùng ứng dụng PayPal.
-- Để trống: nút mô phỏng, dùng với `PAYPAL_MODE=fake` ở backend hoặc với chế độ mock.
+- With `VITE_PAYPAL_CLIENT_ID` (sandbox): real PayPal Buttons; the backend must run `PAYPAL_MODE=sandbox` with the same
+  PayPal app.
+- Empty: a simulated button, used with `PAYPAL_MODE=fake` in the backend or with mock mode.
 
-Ủy quyền mua online nằm trong Cài đặt.
+Online purchase permissions are in Settings.
 
-## Phân tích chi tiêu (AG Studio)
+## Spending analytics (AG Studio, pre-existing feature)
 
-Sổ chi tiêu → "Phân tích chi tiêu" (`/spending/analytics`): bảng phân tích dựng bằng AG Studio 3.0
-(cùng AG Grid 36.2 của màn Lịch sử mua hàng), tải riêng khi mở màn. Mã nằm trong `src/analytics/`:
+Spending book → "Spending analytics" (`/spending/analytics`): dashboards built with AG Studio 3.0 (with the same AG Grid
+36.2 as Order history), loaded only when the screen opens. Code in `src/analytics/`:
 
-- `data.ts`: gom lịch sử hóa đơn, chi tiết từng hóa đơn (60 hóa đơn gần nhất), đồ dùng và bảng giá
-  đang bán của Kế hoạch thành bốn bảng quan hệ cho Studio (Hóa đơn, Dòng hóa đơn, Đồ dùng, Giá đang bán).
-- `report.ts`: báo cáo dựng sẵn ba trang Tổng quan, So sánh giá, Hóa đơn. Người dùng chỉnh được
-  (nút Chỉnh bảng), bản chỉnh nhớ trên máy, "Về bảng gốc" xóa bản đã nhớ.
-- `widgets.tsx`: hai widget riêng của Mimi, Run-out Radar và Tiết kiệm được, lấy dữ liệu qua
-  `widgetApi.getData` nên nhận bộ lọc như widget có sẵn.
-- `theme.ts`: theme Studio theo màu Mimi (`styles/tokens.css`).
-- `askMimi.ts`, `gemini.ts`: agent "Hỏi Mimi" (Studio Agent Framework) với bốn tool riêng, giao việc
-  vẽ biểu đồ cho agent widget/page/data có sẵn của Studio. Mọi agent gọi Gemini qua `POST /api/ai/turn`
-  của máy chủ (không có khóa ở trình duyệt). Ở chế độ mock, `src/api/mockAi.ts` trả lời mẫu.
+- `data.ts`: turns receipt history, receipt details (latest 60 receipts), items and the Plan price table into four
+  relational tables for Studio (Receipts, Receipt lines, Items, Current prices).
+- `report.ts`: a ready-made report with three pages: Overview, Price comparison, Receipts. Users can edit it (Edit
+  dashboard), the edited version is remembered on the device, "Reset" clears it.
+- `widgets.tsx`: two Mimi widgets, Run-out Radar and Savings, fed through `widgetApi.getData` so they accept filters like
+  built-in widgets.
+- `theme.ts`: Studio theme in Mimi colors (`styles/tokens.css`).
+- `askMimi.ts`, `gemini.ts`: the "Ask Mimi" agent (Studio Agent Framework) with four tools, delegating chart work to
+  Studio's built-in widget/page/data agents. Every agent calls Gemini through the server's `POST /api/ai/turn` (no key in
+  the browser). In mock mode, `src/api/mockAi.ts` returns sample answers.
 
-Khóa AG Studio: `VITE_AG_STUDIO_LICENSE` (xem `.env.example`). Thiếu khóa thì chỉ hiện watermark.
+AG Studio license: `VITE_AG_STUDIO_LICENSE` (see `.env.example`). Without it only a watermark is shown.
 
-## Ngôn ngữ giao diện
+## UI language
 
-Mặc định tiếng Anh (bản dự thi). Toàn bộ chữ nằm trong `src/i18n/en.ts` và `src/i18n/vi.ts`;
-kiểu `Messages` bảo đảm hai bản luôn đủ khóa như nhau. Xem bản tiếng Việt: thêm `?ui=vi` vào URL
-(lựa chọn được nhớ trên máy), quay lại tiếng Anh bằng `?ui=en`.
-Công tắc VI/EN ở màn đăng nhập vẫn là ngôn ngữ dịch hóa đơn, không phải ngôn ngữ giao diện.
+English by default (contest build). All strings are in `src/i18n/en.ts` and `src/i18n/vi.ts`; the `Messages` type keeps
+both complete. To see Vietnamese add `?ui=vi` to the URL (remembered on the device), back to English with `?ui=en`.
+The VI/EN switch on the sign-in screen is the receipt translation language, not the UI language.
 
-## Triển khai
+## Deploy
 
 ```bash
 npm run build
-firebase deploy --only hosting           # hoặc hosting:channel:deploy pr-123 cho PR
+firebase deploy --only hosting           # or hosting:channel:deploy pr-123 for a PR
 ```
 
-`firebase.json` đã có: rewrite `/api/**` → Cloud Run `mimi-api` (asia-southeast1), SPA fallback,
-cache `immutable` cho `/assets/**`, `no-cache` cho `index.html` và `sw.js`, header bảo mật.
+`firebase.json` already has: rewrite `/api/**` → Cloud Run `mimi-api` (asia-southeast1), SPA fallback, `immutable` cache
+for `/assets/**`, `no-cache` for `index.html` and `sw.js`, security headers.
 
-## Cấu trúc
+## Structure
 
 ```
 src/
-  app/          App (route, cổng đăng nhập), queryClient (cache IndexedDB)
-  api/          client (token, App Check, Idempotency-Key, hàng đợi), hooks, types, mock
-  lib/          firebase, auth (email link + Google redirect), offlineQueue, image (nén, bỏ EXIF), text (bỏ dấu, VND)
-  components/   AppShell (thanh trên, thanh dưới, dải offline, Hoàn tác), ItemRow, MimiMark
-  screens/      Welcome, Home, Items, ItemDetail, Scan (+ Xác nhận), Stub
-  styles/       tokens.css, base.css, screens.css
+  app/          App (routes, sign-in gate), queryClient (IndexedDB cache)
+  api/          client (token, App Check, Idempotency-Key, queue), hooks, types, mock
+  hybrid/       Firebase AI Logic hybrid layer, receipt hybrid reading, Gate 1 check
+  food/         Mimi Scan Food, meal ideas, dish names, device profile
+  lib/          firebase, auth (email link + Google redirect), offlineQueue, image (compress, strip EXIF), text
+  components/   AppShell (top bar, bottom bar, offline strip, Undo), ItemRow, MimiMark
+  screens/      Welcome, Home, FoodScan, Items, ItemDetail, Scan (+ Review), Stub
+  styles/       tokens.css, base.css, screens.css, food.css
 ```
 
-## Quy ước
+## Conventions
 
-- Client không tính tiền hay số ngày. Mọi con số do API trả về; client chỉ định dạng.
-- Màu luôn đi kèm chữ. `#FF8A3D` chỉ dùng cho viền và vòng focus; chữ màu cam dùng `--st-soon` (#B4530A) để đủ tương phản.
-- Ô nhập tối thiểu 16px (iOS không zoom), vùng chạm tối thiểu 48px.
-- Service worker chỉ cache app shell; dữ liệu API nằm trong cache TanStack Query (IndexedDB),
-  bị xóa khi đăng xuất và khi xóa dữ liệu.
-- Thao tác ghi nhẹ (sửa tồn, tick giỏ) xếp hàng khi mất mạng, xả lại khi app mở hoặc có mạng.
-  Lưu hóa đơn luôn gửi trực tiếp, dùng `receipt_id` làm khóa idempotent.
-- Kiểu dữ liệu trong `src/api/types.ts` là bản viết tay; khi có `api/openapi.yaml` chạy `npm run gen:api`.
+- The client never calculates money or day counts. Every number comes from the API; the client only formats it.
+- Color always comes with text. `#FF8A3D` is only for borders and focus rings; orange text uses `--st-soon` (#B4530A)
+  for enough contrast.
+- Inputs at least 16px (no iOS zoom), touch targets at least 48px.
+- The service worker only caches the app shell; API data lives in the TanStack Query cache (IndexedDB), cleared on
+  sign-out and when data is deleted.
+- Light writes (edit stock, tick the basket) queue while offline and flush when the app opens or the network returns.
+  Saving a receipt is always sent directly, with `receipt_id` as the idempotency key.
+- Types in `src/api/types.ts` are hand-written; with `api/openapi.yaml` run `npm run gen:api`.
