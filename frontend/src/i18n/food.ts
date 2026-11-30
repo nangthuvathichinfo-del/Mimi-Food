@@ -35,7 +35,7 @@ const en = {
     noneIncluded: "Include at least one ingredient.",
     confirmDish: "Mimi isn't sure about this meal. Please check the name.", normalizeFailed: "Ingredient names could not be cleaned up for USDA this time. Check each USDA match before calculating.", alternatives: "Could also be:",
     detected: "Mimi detected:", correct: "Correct", confirmed: "Confirmed", editDish: "Edit",
-    editRow: "Edit ingredient", noMatchShort: "No USDA match yet", cloudCheck: "Ask Cloud to double-check",
+    editRow: "Edit ingredient", noMatchShort: "No USDA match yet", offlineMatch: "Offline: USDA match needs internet", offlineCalc: "You're offline. Nutrition comes from USDA data online, Mimi keeps your ingredients and will calculate automatically when you're back online.", cloudCheck: "Ask Cloud to double-check",
   },
   result: {
     title: "Mimi Scan Food Result", estimated: "Estimated Nutrition", per: "per serving", servings: "Servings", kcal: "Calories", protein: "Protein", carbs: "Carbs", fat: "Fat",
@@ -120,7 +120,7 @@ const vi: typeof en = {
     noneIncluded: "Chọn ít nhất một nguyên liệu.",
     confirmDish: "Mimi chưa chắc về món này. Bạn kiểm tra lại tên món giúp.", normalizeFailed: "Lần này chưa chuẩn hóa được tên nguyên liệu cho USDA. Bạn kiểm tra từng dòng khớp USDA trước khi tính.", alternatives: "Cũng có thể là:",
     detected: "Mimi nhận ra:", correct: "Đúng rồi", confirmed: "Đã xác nhận", editDish: "Sửa",
-    editRow: "Sửa nguyên liệu", noMatchShort: "Chưa ghép USDA", cloudCheck: "Nhờ Cloud kiểm tra lại",
+    editRow: "Sửa nguyên liệu", noMatchShort: "Chưa ghép USDA", offlineMatch: "Mất mạng: cần internet để ghép USDA", offlineCalc: "Máy đang mất mạng. Dinh dưỡng lấy từ dữ liệu USDA trên mạng, Mimi giữ nguyên danh sách nguyên liệu và sẽ tự tính khi có mạng lại.", cloudCheck: "Nhờ Cloud kiểm tra lại",
   },
   result: {
     title: "Kết quả", estimated: "Dinh dưỡng ước tính", per: "mỗi khẩu phần", servings: "Số khẩu phần", kcal: "Năng lượng", protein: "Đạm", carbs: "Tinh bột", fat: "Chất béo",

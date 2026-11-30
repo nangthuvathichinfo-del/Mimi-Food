@@ -6,6 +6,8 @@ import { foodAI, type AnalyzeOpts } from "./ai/engine";
 import { StepError } from "./ai/webHybridEngine";
 import { friendlyAIError } from "./ai/errors";
 import { searchFoods } from "./nutritionApi";
+import { OfflineError } from "../api/client";
+import { ft } from "../i18n/food";
 import { canonicalDishName, uniqueDishNames } from "./dishName";
 import { exactDish, loadRecipes, shortlist } from "./dishPick";
 import type { DraftIngredient, FdcCandidate, FoodAnalysisDraft, InferenceStep } from "./types";
@@ -81,7 +83,7 @@ export async function analyzeMeal(image: Blob, onStage: (s: Stage) => void, opts
         const out = await searchFoods(i.searchName, i.preparationState);
         return { ...base, candidates: out.candidates, fdc: out.candidates[0] };
       } catch (e) {
-        return { ...base, candidates: [], matchError: e instanceof Error ? e.message : String(e) };
+        return { ...base, candidates: [], matchError: e instanceof OfflineError ? ft.review.offlineMatch : e instanceof Error ? e.message : String(e) };
       }
     }),
   );

@@ -221,6 +221,8 @@ export async function mockFetch(path: string, init: RequestInit): Promise<Respon
   const method = (init.method ?? "GET").toUpperCase();
   const p = url.pathname;
   if (method === "POST" && p === "/ai/turn") return json(mockAiTurn(JSON.parse(String(init.body ?? "{}"))));
+  // USDA cần mạng như bản thật: mất mạng thì lỗi như fetch thật (để thử luồng mất mạng ở Scan Food).
+  if (p.startsWith("/nutrition/") && !navigator.onLine) throw new TypeError("Failed to fetch");
   if (p.startsWith("/nutrition/")) return mockNutrition(method, url, init) ?? json({ code: "not_found", message: "Not found." }, 404);
   if (p.startsWith("/food/")) return mockFood(method, url, init) ?? json({ code: "not_found", message: "Not found." }, 404);
   const extra = mockM1(method, url, init);

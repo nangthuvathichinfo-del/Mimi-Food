@@ -9,6 +9,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { Camera, Check, ChevronRight, ChevronUp, Cpu, Cloud, History, ImagePlus, Loader2, Pencil, Plus, Receipt, Trash2, Utensils, X } from "lucide-react";
 import { MainFrame, TopBar } from "../components/AppShell";
 import { ft } from "../i18n/food";
+import { OfflineError } from "../api/client";
 import { downloadNano, nanoState, startNanoEarly, subscribeNano } from "../food/nanoEarly";
 import { APP_CHECK_FALLBACK_EVENT, isAppCheckFallbackStep } from "../food/ai/nativeEngine";
 import { compressReceiptImage, grabFrame } from "../lib/image";
@@ -88,6 +89,7 @@ export function FoodScan() {
   const [servings, setServings] = useState(1);
   const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [waitOnline, setWaitOnline] = useState(false); // bấm Tính lúc mất mạng: có mạng lại thì tự tính
   const run = useRef(0); // phiên phân tích; Hủy làm phiên cũ bị bỏ qua
 
   useEffect(() => () => { if (photo) URL.revokeObjectURL(photo.url); }, [photo]);
@@ -140,21 +142,47 @@ export function FoodScan() {
     }
   }
 
-  async function calculate(n = servings) {
+  async function calculate(n = servings, list = rows) {
     setBusy(true);
     setNotice(null);
+    setWaitOnline(false);
     try {
-      const lines = rows.filter((r) => r.include).map((r) => ({ name: r.displayName, grams: r.estimatedGrams, ...(r.fdc ? { fdc_id: r.fdc.fdc_id } : {}) }));
+      const lines = list.filter((r) => r.include).map((r) => ({ name: r.displayName, grams: r.estimatedGrams, ...(r.fdc ? { fdc_id: r.fdc.fdc_id } : {}) }));
       if (!lines.length) return setNotice(ft.review.noneIncluded);
       const calc = await calculateNutrition(lines, n);
       setPhase({ k: "result", calc, at: new Date().toISOString() });
       sendFeedback();
     } catch (e) {
-      setNotice(e instanceof Error ? e.message : String(e));
+      if (e instanceof OfflineError) setWaitOnline(true);
+      setNotice(e instanceof OfflineError ? ft.review.offlineCalc : e instanceof Error ? e.message : String(e));
     } finally {
       setBusy(false);
     }
   }
+
+  /**
+   * Mất mạng ở màn xem lại (30/11): kết quả quét vẫn giữ trên màn hình. Có mạng lại thì tự ghép USDA cho các dòng
+   * bị lỗi mất mạng, và nếu người dùng đã bấm Tính dinh dưỡng lúc mất mạng thì tự tính luôn.
+   */
+  async function resumeOnline() {
+    const next = await Promise.all(rows.map(async (r) => {
+      if (r.matchError !== ft.review.offlineMatch) return r;
+      try {
+        const out = await searchFoods(r.searchName || r.displayName, r.preparationState);
+        return { ...r, candidates: out.candidates, fdc: out.candidates[0], matchError: out.candidates.length ? undefined : ft.review.noMatch };
+      } catch {
+        return r;
+      }
+    }));
+    setRows(next);
+    if (waitOnline) await calculate(servings, next);
+  }
+  useEffect(() => {
+    if (phase.k !== "review") return;
+    const h = () => void resumeOnline();
+    window.addEventListener("online", h);
+    return () => window.removeEventListener("online", h);
+  });
 
   /** Ghi một lần mỗi lần quét: người dùng giữ nguyên (correct) hay sửa (edited) kết quả AI. Lỗi thì bỏ qua. */
   function sendFeedback() {
@@ -456,7 +484,7 @@ function Review({ detected, dish, setDish, alts, rows, setRows, steps, busy, not
       const out = await searchFoods(r.searchName || r.displayName, r.preparationState);
       patch(r.id, { candidates: out.candidates, fdc: out.candidates[0], matchError: out.candidates.length ? undefined : ft.review.noMatch });
     } catch (e) {
-      patch(r.id, { candidates: [], fdc: undefined, matchError: e instanceof Error ? e.message : String(e) });
+      patch(r.id, { candidates: [], fdc: undefined, matchError: e instanceof OfflineError ? ft.review.offlineMatch : e instanceof Error ? e.message : String(e) });
     }
   }
   return (
