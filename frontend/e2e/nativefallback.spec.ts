@@ -38,5 +38,7 @@ test("App Android: native AI lỗi App Check thì Scan Food vẫn ra kết quả
   await page.getByRole("button", { name: "Tính dinh dưỡng" }).click();
   await expect(page.getByRole("heading", { name: "American Breakfast" })).toBeVisible();
   await expect(page.getByText("Mimi đã phân tích bữa này thế nào")).toBeVisible();
+  // Dòng giải thích ngắn thay cho lỗi kỹ thuật.
+  await expect(page.getByText(/installed outside Google Play/).first()).toBeAttached();
   expect(errors).toEqual([]);
 });

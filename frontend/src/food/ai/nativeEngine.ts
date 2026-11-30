@@ -26,15 +26,26 @@ export type CloudFallback = () => Promise<FoodAIEngine>;
 
 const online = () => typeof navigator === "undefined" || navigator.onLine !== false;
 
+/** Lỗi do App Check (APK cài ngoài Google Play, debug token của máy chưa đăng ký) chứ không phải do ảnh hay model. */
+export function isAppCheckError(msg: string): boolean {
+  const m = msg.toLowerCase();
+  return /app.?check|attestation|unauthenticated|permission_denied|\b40[13]\b/.test(m);
+}
+
+/** Đã biết là App Check: ghi "skipped" kèm một dòng giải thích ngắn cho người xem S05, không ghi như lỗi. */
 function nativeFailed(task: InferenceStep["task"], ms: number, e: unknown): InferenceStep {
+  const raw = e instanceof Error ? e.message : String(e);
+  const appCheck = isAppCheckError(raw);
   return {
     task,
-    provider: "Firebase AI Logic · Android · app call failed, asking Cloud from the web app",
-    model: "Gemini (Android app)",
+    provider: "Firebase AI Logic · Android app",
+    model: "Gemini Cloud from the Android app",
     execution: "unknown",
     durationMs: ms,
-    status: "error",
-    error: e instanceof Error ? e.message : String(e),
+    status: appCheck ? "skipped" : "error",
+    error: appCheck
+      ? "This APK is installed outside Google Play, so App Check can't verify the app's own Cloud call on this phone. Mimi asked Gemini Cloud through the web app instead (reCAPTCHA App Check)."
+      : `${raw}. Mimi asked Gemini Cloud through the web app instead.`,
     at: new Date().toISOString(),
   };
 }
