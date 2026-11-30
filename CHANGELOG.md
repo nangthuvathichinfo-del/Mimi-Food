@@ -638,7 +638,7 @@ Branch `deploy/app-check`, stacked on PR #36.
 
 ### Remaining
 - Step 6: 4 P1 tasks (`docs/mimi15/step-6-proposal.md`).
-- Step 8: 3 data changes (`notes/data-model-1-5.md`).
+- Step 8: 3 data changes (`docs/mimi15/data-model-1-5.md`).
 
 ---
 
