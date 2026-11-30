@@ -76,6 +76,8 @@ submission period. Newest first. Full diff: `git diff 1716911..main --stat`.
   preloaded when the scan screen opens; the scan never waits more than 3 s for Nano at "Preparing photo".
 - Prompt food-v2 (visible ingredients first; "Check again with Cloud" on the review screen) and food-v3 (specific
   ingredient names, typical grams for chili/broth, penalize baby food).
+- Prompt food-v4 (30/11): the dish name is never a meal time such as "Breakfast"; a code guard replaces it with a name built from the main foods and asks the user to confirm.
+- Dish name from the approved FNDDS list (30/11): code shortlists dishes that share the visible ingredients, then a short text-only AI call (dish-pick-v1, Cloud online / Nano offline) picks one or keeps the AI's name. Same on web and Android.
 - When Nano is not sure, the Cloud corrects Nano's draft instead of starting over.
 - Ingredient-name normalization runs on Gemini Cloud when online, on Nano when offline (Nano capped at 20 s, then Cloud).
 - USDA: prefer basic ingredients over prepared foods; one failing ingredient no longer breaks the whole meal; understands

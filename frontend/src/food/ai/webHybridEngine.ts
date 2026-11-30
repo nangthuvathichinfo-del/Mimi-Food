@@ -10,6 +10,7 @@ import { CLOUD_MODEL, InferenceMode, createHybridModel, imagePart, runHybrid, ty
 import type { DraftIngredient, InferenceStep } from "../types";
 import type { AnalyzeOpts, FoodAIEngine, MealAnalysis, Normalized, StepResult } from "./engine";
 import { friendlyAIError } from "./errors";
+import { DISH_PICK_SCHEMA, dishPickPrompt } from "../dishPick";
 import { SUGGEST_SCHEMA, parseSuggestions, type MealSuggestion } from "./suggest";
 import { FOOD_PROMPT, FOOD_RESULT_SCHEMA, verifyPrompt, failureMessage, parseFoodResult, qualityReason, toMealAnalysis, type FoodResult } from "./foodResult";
 
@@ -45,6 +46,8 @@ let cloudAnalysisModel: GenerativeModel | null = null;
 let normalizeModel: GenerativeModel | null = null;
 let cloudNormalizeModel: GenerativeModel | null = null;
 let suggestModel: GenerativeModel | null = null;
+let pickModel: GenerativeModel | null = null;
+let cloudPickModel: GenerativeModel | null = null;
 const models = () => {
   // FoodResult v1 + prompt food-v2: cùng hợp đồng với app Android (foodResult.ts).
   analysisModel ??= createHybridModel({ mode: mode(), image: true, jsonSchema: FOOD_RESULT_SCHEMA });
@@ -125,6 +128,8 @@ export function parseNormalized(j: unknown, n: number): Normalized {
 export const AI_TIMEOUT_MS = 45_000;
 /** Chuẩn hóa tên là tác vụ chữ ngắn: trên máy quá chừng này thì chuyển Cloud thay vì chờ đủ 45 giây. */
 export const NORMALIZE_ON_DEVICE_MS = 20_000;
+/** Chọn tên món chỉ là phần thêm: Cloud quá chừng này thì giữ tên của bước ảnh. */
+export const PICK_TIMEOUT_MS = 15_000;
 function withTimeout<T>(p: Promise<T>, ms = AI_TIMEOUT_MS): Promise<T> {
   return new Promise((resolve, reject) => {
     const t = setTimeout(() => reject(new Error(`The AI took too long to answer (over ${Math.round(ms / 1000)} s).`)), ms);
@@ -224,5 +229,20 @@ export const webHybridEngine: FoodAIEngine = {
     // Nano chỉ dùng cho bước ảnh. Mất mạng mà có Nano thì vẫn chạy trên máy.
     if (navigator.onLine || mode() !== InferenceMode.PREFER_ON_DEVICE) return run("ingredient-normalization", models().cloudNormalizeModel, prompt, parse);
     return run("ingredient-normalization", models().normalizeModel, prompt, parse, NORMALIZE_ON_DEVICE_MS);
+  },
+  async pickDish(input) {
+    const prompt = dishPickPrompt(input.ingredients, input.aiName, input.candidates);
+    const parse = (j: unknown) => {
+      const n = Number((j as { choice?: unknown })?.choice);
+      if (!Number.isInteger(n) || n < 0 || n > input.candidates.length) throw new Error(`Dish choice out of range: ${String(n)}`);
+      return n;
+    };
+    // Cùng chỗ chạy với chuẩn hóa: có mạng thì Cloud (nhanh), mất mạng mà có Nano thì chạy trên máy.
+    if (navigator.onLine || mode() !== InferenceMode.PREFER_ON_DEVICE) {
+      cloudPickModel ??= createHybridModel({ mode: InferenceMode.ONLY_IN_CLOUD, jsonSchema: DISH_PICK_SCHEMA });
+      return run("dish-pick", cloudPickModel, prompt, parse, PICK_TIMEOUT_MS);
+    }
+    pickModel ??= createHybridModel({ mode: mode(), jsonSchema: DISH_PICK_SCHEMA });
+    return run("dish-pick", pickModel, prompt, parse, NORMALIZE_ON_DEVICE_MS);
   },
 };

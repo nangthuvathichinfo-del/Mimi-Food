@@ -117,12 +117,33 @@ class HybridFoodEngine(
         }
     }
 
+    /**
+     * Tác vụ chữ chọn tên món (DishPick). Theo quy tắc bước chữ: có mạng thì Cloud, mất mạng thì theo
+     * chế độ đang chọn (Nano khi có). Lỗi thì web giữ tên của bước ảnh.
+     */
+    suspend fun pickDish(input: DishPick.Input, mode: AiMode): Pair<Attempt, Int?> {
+        val online = isOnline()
+        val used = if (online) AiMode.ONLY_IN_CLOUD else mode
+        val t0 = SystemClock.elapsedRealtime()
+        return try {
+            val response = withTimeout(PICK_TIMEOUT_MS) { model(used).generateObject(DishChoice.firebaseAISchema(), DishPick.prompt(input)) }
+            val choice = response.getObject()?.choice ?: error("Model returned no choice")
+            Attempt(used, sourceOf(response.response.inferenceSource), SystemClock.elapsedRealtime() - t0, online, null, purpose = "dish-pick") to
+                DishPick.validChoice(choice, input.candidates.size)
+        } catch (e: Exception) {
+            Attempt(used, InferenceSourceLabel.UNKNOWN, SystemClock.elapsedRealtime() - t0, online, null,
+                error = "${e.javaClass.simpleName}: ${e.message ?: "no message"}".take(400), purpose = "dish-pick") to null
+        }
+    }
+
     private fun outcome(r: FoodResult, s: InferenceSourceLabel, a: List<Attempt>, reason: QualityPolicy.Reason?) =
         AnalysisOutcome(UUID.randomUUID().toString(), r, s, a.toList(), Prompts.FOOD_VERSION, reason)
 
     companion object {
         /** Giống AI_TIMEOUT_MS bên web: quá 45 giây thì báo lỗi thay vì treo màn hình phân tích. */
         const val AI_TIMEOUT_MS = 45_000L
+        /** Giống PICK_TIMEOUT_MS bên web: chọn tên món chỉ là phần thêm. Nano trên máy được lâu hơn. */
+        const val PICK_TIMEOUT_MS = 20_000L
 
         fun sourceOf(sdkSource: Any?): InferenceSourceLabel = when (sdkSource?.toString()) {
             "ON_DEVICE" -> InferenceSourceLabel.ON_DEVICE

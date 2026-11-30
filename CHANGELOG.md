@@ -7,6 +7,24 @@ pre-existing Mimi (PayPal competition era).
 
 ---
 
+## 2026-11-30 · Dish name from the approved FNDDS list, matched by visible ingredients (web + Android)
+
+- Rule (30/11): the dish name only needs to be roughly right. Nutrition still comes from USDA per ingredient, and the Review screen is unchanged.
+- Data: `frontend/src/food/dishRecipes.json` has 1,106 dish names from the approved list `fndds-displayName-30-11.xlsx` with their visible ingredients and weight shares (FNDDS 2021–2023 recipes, nested recipes unpacked). Brand rows (Big Mac, Whopper…) are left out. Built by `frontend/scripts/gen-dish-recipes.py`; loaded only when a scan runs (15 kB gzip).
+- Code (`frontend/src/food/dishPick.ts`): the AI's free-form ingredient names are mapped to the standard ingredient names (aliases, longest phrase first). If the AI's dish name is already in the list, it is used without another AI call. Otherwise code shortlists up to 8 dishes that share most visible ingredients.
+- AI pick (task `dish-pick`, prompt dish-pick-v1, text only, no photo): the model answers with the number of the closest dish, or 0 if none fits. Same place as normalization: Cloud when online, Gemini Nano when offline. Web: `webHybridEngine.pickDish`; Android: `DishPick.kt`, `HybridFoodEngine.pickDish`, bridge task `dish-pick` in `NativeBridge.kt`.
+- The pick runs in parallel with normalization and USDA matching, so the scan is not slower. On 0, error or timeout (15 s Cloud, 20 s Nano) the AI's own name stays. When the name changes, the AI's original name is the first alternative on the Review screen. Older APKs without the task fall back the same way.
+- Checked: web `tsc -b`, build, e2e `dishname.spec.ts` (shortlist: pepperoni pizza, cheeseburger, fried rice, chicken and rice; exact prompt text) + `food.spec.ts`; Android unit test `DishPickTest.kt` checks the prompt is identical to the web one (Android CI).
+- Needs a web redeploy and a new APK for the Android app.
+
+## 2026-11-30 · Dish name is never a meal time (prompt food-v4, web + Android)
+
+- Problem: for a lunchbox photo with several separate foods, Gemini Nano returned "Breakfast" as the dish name.
+- Prompt food-v4 (web `foodResult.ts`, Android `Prompts.kt`): never use a meal time or generic word (Breakfast, Lunch, Dinner, Snack, Meal, Food) as the dish name; for several separate foods, name it after the 2 or 3 main foods and ask the user to confirm. The Cloud draft check says the same.
+- Code guard (web `parseFoodResult`, Android `FoodResult.sanitized()`): if the model still returns a generic name, use the first real alternative, otherwise a name built from the visible ingredients ("Eggs with Grapes & Broccoli"), and set needsConfirmation so the Review screen asks the user. Real dish names such as "American Breakfast" or "Breakfast Burrito" are not touched.
+- Checked: web `tsc -b`, build, e2e `dishname.spec.ts` + `food.spec.ts`; Android unit test `DishNameTest.kt` (runs in Android CI).
+- Needs a web redeploy and a new APK for the Android app.
+
 ## 2026-11-29 (evening) · Mimi Scan Receipt with Nano in the Android app (APK 0.6)
 
 - The Android app has a new task `receipt-read` in the native bridge (`NativeBridge.kt`, `ReceiptReader.kt`, `Receipt.kt`): Firebase AI Logic for Android in PREFER_ON_DEVICE mode; Gemini Nano on AICore reads the receipt photo (1536 px) into text lines, with the same prompt and checks as the web. If Nano fails or the result is unusable, the Cloud is asked (ONLY_IN_CLOUD). The "read by" label comes from inferenceSource.

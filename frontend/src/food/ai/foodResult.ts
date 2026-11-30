@@ -21,13 +21,15 @@ export type FoodResult = {
 };
 
 export const UNKNOWN = "UNKNOWN";
-export const FOOD_PROMPT_VERSION = "food-v3"; // v3 (23/11): tên nguyên liệu cụ thể (rice noodles, basil…), cấm tên mơ hồ. v2: nguyên liệu nhìn thấy trước, cấm thêm nguyên liệu "thường có"
+export const FOOD_PROMPT_VERSION = "food-v4"; // v4 (30/11): cấm tên bữa chung (Breakfast, Lunch…); nhiều món riêng thì đặt theo 2–3 món chính. v3 (23/11): tên nguyên liệu cụ thể (rice noodles, basil…), cấm tên mơ hồ. v2: nguyên liệu nhìn thấy trước, cấm thêm nguyên liệu "thường có"
 
 export const FOOD_PROMPT = [
   "Look at the photo and analyze the main food dish.",
   "Step 1: list only the ingredients you can actually SEE in the photo, as short specific English food names a nutrition database would use (for example 'rice noodles', 'beef brisket', 'red chili pepper', 'onion', 'basil'), never vague words like 'noodles', 'green leaves' or 'vegetable'.",
   "Do not add ingredients just because they are typical for a dish (for example sauces, spreads, pickles or meats you cannot see).",
   "Step 2: name the most likely dish from those visible ingredients, as a short common English name.",
+  "Never use a meal time or a generic word as the dish name (not 'Breakfast', 'Lunch', 'Dinner', 'Snack', 'Meal' or 'Food').",
+  "If the photo shows several separate foods (for example a lunchbox or a platter), name it after the 2 or 3 main foods, for example 'Boiled Eggs with Grapes & Broccoli', and set needsConfirmation to true.",
   "Give up to 3 plausible alternatives only if you are uncertain.",
   "Estimate the portion category for one serving: small, medium or large.",
   "If the image is not food, set isFood to false and dishName to UNKNOWN.",
@@ -51,7 +53,7 @@ export function verifyPrompt(draft: { dishName: string; ingredients: string[] })
     "- remove ingredients that are not visible (do not keep ingredients just because they are typical for the dish);",
     "- add clearly visible ingredients that are missing;",
     "- replace vague names (noodles, green leaves, vegetable) with the specific food you see;",
-    "- fix the dish name if needed.",
+    "- fix the dish name if needed (never a meal time or generic word such as Breakfast, Lunch or Meal).",
     "Then return the full result for the photo with the same rules:",
     FOOD_PROMPT,
   ].join("\n");
@@ -75,18 +77,36 @@ export const FOOD_RESULT_SCHEMA = {
 const clean = (v: unknown, max: number) => (typeof v === "string" ? v.trim().replace(/\s+/g, " ").slice(0, max) : "");
 const strings = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
 
+/**
+ * Tên bữa chung không phải tên món (30/11): "Breakfast", "Kids Lunch", "Healthy Meal"… Model đôi khi trả về
+ * khi ảnh có nhiều món để riêng (hộp cơm). Không chặn tên món thật như "American Breakfast", "Breakfast Burrito".
+ */
+const GENERIC_DISH = /^(?:(?:a|an|the)\s+)?(?:(?:healthy|kids?|kid's|children's|toddler|baby|school|light|simple|mixed|balanced|quick|morning|packed)\s+)?(?:breakfast|brunch|lunch|dinner|supper|snacks?|meals?|food|foods|dish|plate|lunch\s*box|lunchbox|bento(?:\s+box)?)$/i;
+export function isGenericDishName(name: string): boolean {
+  return GENERIC_DISH.test(name.trim().replace(/[.!]+$/, ""));
+}
+
+/** Tên ghép từ 2–3 nguyên liệu nhìn thấy: ["eggs","grapes","broccoli"] → "Eggs with Grapes & Broccoli". */
+export function nameFromIngredients(items: string[]): string {
+  const xs = items.slice(0, 3);
+  if (!xs.length) return "";
+  const raw = xs.length === 1 ? xs[0] : `${xs[0]} with ${xs.slice(1).join(" and ")}`;
+  return canonicalDishName(raw);
+}
+
 /** Đọc + làm sạch JSON của model (giống FoodResult.sanitized() bên Android). */
 export function parseFoodResult(j: unknown): FoodResult {
   const o = (j ?? {}) as Record<string, unknown>;
-  const name = clean(o.dishName, 80) || UNKNOWN;
+  const visibleIngredients = [...new Set(strings(o.visibleIngredients).map((i) => clean(i, 40).toLowerCase()).filter(Boolean))].slice(0, 8);
+  const rawAlts = strings(o.alternatives).map((a) => clean(a, 80)).filter((a) => a && a.toUpperCase() !== UNKNOWN && !isGenericDishName(a));
+  let name = clean(o.dishName, 80) || UNKNOWN;
+  // Tên bữa chung → lấy món thay thế đầu tiên, không có thì ghép từ nguyên liệu; luôn hỏi người dùng xác nhận.
+  const generic = isGenericDishName(name);
+  if (generic) name = rawAlts.shift() || nameFromIngredients(visibleIngredients) || UNKNOWN;
   const isUnknown = name.toUpperCase() === UNKNOWN;
   const dishName = isUnknown ? UNKNOWN : canonicalDishName(name) || UNKNOWN;
   // Tên món chuẩn hoá (dishName.ts); món thay thế bỏ trùng theo khoá chuẩn, không trùng tên chính.
-  const alternatives = uniqueDishNames(
-    strings(o.alternatives).map((a) => clean(a, 80)).filter((a) => a.toUpperCase() !== UNKNOWN),
-    [dishName],
-  ).slice(0, 3);
-  const visibleIngredients = [...new Set(strings(o.visibleIngredients).map((i) => clean(i, 40).toLowerCase()).filter(Boolean))].slice(0, 8);
+  const alternatives = uniqueDishNames(rawAlts, [dishName]).slice(0, 3);
   const portionSize: PortionSize = o.portionSize === "small" || o.portionSize === "large" ? o.portionSize : "medium";
   return {
     isFood: o.isFood !== false,
@@ -94,7 +114,7 @@ export function parseFoodResult(j: unknown): FoodResult {
     alternatives,
     visibleIngredients,
     portionSize,
-    needsConfirmation: o.needsConfirmation === true || isUnknown,
+    needsConfirmation: o.needsConfirmation === true || isUnknown || generic,
   };
 }
 

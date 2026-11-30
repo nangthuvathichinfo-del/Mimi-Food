@@ -39,18 +39,44 @@ data class FoodResult(
 @Serializable
 enum class PortionSize { small, medium, large }
 
-/** Làm sạch đầu ra của model trước khi đưa cho UI (cắt độ dài, bỏ trùng, chuẩn hóa UNKNOWN). */
+/**
+ * Tên bữa chung không phải tên món (30/11, giống isGenericDishName bên web): "Breakfast", "Kids Lunch"…
+ * Không chặn tên món thật như "American Breakfast", "Breakfast Burrito".
+ */
+private val GENERIC_DISH = Regex(
+    "^(?:(?:a|an|the)\\s+)?(?:(?:healthy|kids?|kid's|children's|toddler|baby|school|light|simple|mixed|balanced|quick|morning|packed)\\s+)?" +
+        "(?:breakfast|brunch|lunch|dinner|supper|snacks?|meals?|food|foods|dish|plate|lunch\\s*box|lunchbox|bento(?:\\s+box)?)$",
+    RegexOption.IGNORE_CASE,
+)
+
+fun isGenericDishName(name: String): Boolean = GENERIC_DISH.matches(name.trim().trimEnd('.', '!'))
+
+/** Tên ghép từ 2–3 nguyên liệu nhìn thấy: eggs, grapes, broccoli → "Eggs with Grapes and Broccoli" (web chuẩn hoá tiếp). */
+fun nameFromIngredients(items: List<String>): String {
+    val xs = items.take(3).map { w -> w.split(" ").joinToString(" ") { it.replaceFirstChar(Char::uppercaseChar) } }
+    return when (xs.size) {
+        0 -> ""
+        1 -> xs[0]
+        else -> "${xs[0]} with ${xs.drop(1).joinToString(" and ")}"
+    }
+}
+
+/** Làm sạch đầu ra của model trước khi đưa cho UI (cắt độ dài, bỏ trùng, chuẩn hóa UNKNOWN, chặn tên bữa chung). */
 fun FoodResult.sanitized(): FoodResult {
     fun clean(s: String, max: Int) = s.trim().replace(Regex("\\s+"), " ").take(max)
-    val name = clean(dishName, 80).ifBlank { FoodResult.UNKNOWN }
+    val ingredients = visibleIngredients.map { clean(it, 40).lowercase() }
+        .filter { it.isNotBlank() }.distinct().take(8)
+    val alts = alternatives.map { clean(it, 80) }
+        .filter { it.isNotBlank() && !it.equals(FoodResult.UNKNOWN, true) && !isGenericDishName(it) }
+        .toMutableList()
+    var name = clean(dishName, 80).ifBlank { FoodResult.UNKNOWN }
+    val generic = isGenericDishName(name)
+    if (generic) name = alts.removeFirstOrNull() ?: nameFromIngredients(ingredients).ifBlank { FoodResult.UNKNOWN }
     val isUnknown = name.equals(FoodResult.UNKNOWN, ignoreCase = true)
     return copy(
         dishName = if (isUnknown) FoodResult.UNKNOWN else name,
-        alternatives = alternatives.map { clean(it, 80) }
-            .filter { it.isNotBlank() && !it.equals(name, true) && !it.equals(FoodResult.UNKNOWN, true) }
-            .distinctBy { it.lowercase() }.take(3),
-        visibleIngredients = visibleIngredients.map { clean(it, 40).lowercase() }
-            .filter { it.isNotBlank() }.distinct().take(8),
-        needsConfirmation = needsConfirmation || isUnknown,
+        alternatives = alts.filter { !it.equals(name, true) }.distinctBy { it.lowercase() }.take(3),
+        visibleIngredients = ingredients,
+        needsConfirmation = needsConfirmation || isUnknown || generic,
     )
 }
