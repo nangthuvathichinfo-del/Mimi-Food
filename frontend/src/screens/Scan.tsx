@@ -13,6 +13,7 @@ import type { ReceiptDraft } from "../api/types";
 import { ApiError, OfflineError } from "../api/client";
 import { RECEIPT_NANO_ENABLED, readReceiptHybrid } from "../hybrid/receiptHybrid";
 import { compressReceiptImage, grabFrame } from "../lib/image";
+import { SYSTEM_CAMERA, useCamera } from "../lib/camera";
 import { formatDayMonth, formatVnd } from "../lib/text";
 import { MimiMark } from "../components/MimiMark";
 import { type EditLine, ReceiptLines, parseAmount } from "../components/ReceiptLines";
@@ -70,45 +71,6 @@ export function Scan() {
       }}
     />
   );
-}
-
-/**
- * Tạm thời (02/11, mẹ chốt): trên iPhone/iPad, trình duyệt hỏi lại quyền camera mỗi lần mở trang.
- * Ở đó nút chụp mở camera có sẵn của máy (<input capture>), không cần quyền. Khi có app cài
- * trên máy thì bỏ nhánh này. Android nhớ quyền theo trang nên vẫn dùng camera trong trang.
- */
-const SYSTEM_CAMERA = typeof navigator !== "undefined" &&
-  (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1));
-
-/**
- * Mở camera MỘT lần cho cả màn quét, giữ luồng qua mọi bill và mọi lần gửi lỗi, tắt khi rời màn.
- * iPhone hỏi lại quyền camera mỗi lần gọi getUserMedia, nên không tắt rồi bật lại giữa chừng.
- */
-function useCamera(): { stream: MediaStream | null; failed: boolean } {
-  const [stream, setStream] = useState<MediaStream | null>(null);
-  const [failed, setFailed] = useState(false);
-  useEffect(() => {
-    if (SYSTEM_CAMERA) return; // iPhone: dùng camera của máy, không xin quyền
-    let s: MediaStream | undefined;
-    let stopped = false;
-    if (!navigator.mediaDevices?.getUserMedia) {
-      setFailed(true);
-      return;
-    }
-    navigator.mediaDevices
-      .getUserMedia({ video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 } }, audio: false })
-      .then((ms) => {
-        if (stopped) return ms.getTracks().forEach((t) => t.stop());
-        s = ms;
-        setStream(ms);
-      })
-      .catch(() => setFailed(true));
-    return () => {
-      stopped = true;
-      s?.getTracks().forEach((t) => t.stop());
-    };
-  }, []);
-  return { stream, failed };
 }
 
 /**
