@@ -1,6 +1,6 @@
 /**
- * Lỗi AI dễ hiểu cho người dùng (roadmap Stage 13). Chi tiết kỹ thuật vẫn nằm trong step.error ở S05.
- * Lỗi đã thân thiện (không phải đồ ăn, không nhận ra món, quá thời gian) thì giữ nguyên.
+ * User-friendly AI errors (roadmap Stage 13). Technical details stay in step.error on S05.
+ * Errors that are already friendly (not food, dish not recognized, timeout) are kept as they are.
  */
 export function friendlyAIError(cause: unknown): string {
   const raw = cause instanceof Error ? cause.message : String(cause);

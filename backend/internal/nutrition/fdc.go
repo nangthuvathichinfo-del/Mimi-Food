@@ -1,12 +1,12 @@
-// Package nutrition là nguồn dinh dưỡng của Mimi Food Intelligence (#BuildHybridAI 2026):
-// proxy USDA FoodData Central (FDC) và bộ tính dinh dưỡng theo gram.
+// Package nutrition is the nutrition source of Mimi AI (#BuildHybridAI 2026):
+// a USDA FoodData Central (FDC) proxy and a per-gram nutrition calculator.
 //
-// Luật (theo tài liệu bàn giao 17/11/2026):
-//   - USDA là cơ sở dữ liệu, không phải AI. Số liệu chỉ lấy từ FDC; thiếu thì báo thiếu, không đổi thành 0.
-//   - Khóa API chỉ ở server (secret usda-fdc-api-key), gửi qua header X-Api-Key, không bao giờ ghi log URL có khóa.
-//   - Chất dinh dưỡng ánh xạ theo mã (nutrient id), không theo vị trí hay tên.
-//   - Không tự lấy kết quả đầu tiên: xếp hạng ứng viên (Foundation / SR Legacy trước, khớp raw/cooked),
-//     người dùng xác nhận ở màn Review Ingredients.
+// Rules (from the handoff document, 17/11/2026):
+//   - USDA is a database, not AI. Numbers come only from FDC; missing values are reported as missing, never turned into 0.
+//   - The API key lives only on the server (secret usda-fdc-api-key), sent in the X-Api-Key header, never logged in a URL.
+//   - Nutrients are mapped by nutrient id, not by position or name.
+//   - Never take the first result blindly: candidates are ranked (Foundation / SR Legacy first, raw/cooked match),
+//     and the user confirms on the Review Ingredients screen.
 package nutrition
 
 import (
@@ -26,7 +26,7 @@ import (
 // DefaultBaseURL là API FDC v1.
 const DefaultBaseURL = "https://api.nal.usda.gov/fdc/v1"
 
-// Mã chất dinh dưỡng FDC (nutrient.id). Energy có ba cách ghi; kJ (1062) không bao giờ dùng làm kcal.
+// FDC nutrient ids (nutrient.id). Energy has three encodings; kJ (1062) is never used as kcal.
 const (
 	NutrientEnergyKcal     = 1008
 	NutrientEnergyAtwaterG = 2047 // Energy (Atwater General Factors), kcal — Foundation foods
@@ -36,7 +36,7 @@ const (
 	NutrientCarbDiff       = 1005 // Carbohydrate, by difference
 )
 
-// Key là tên chất dinh dưỡng Mimi dùng trong API.
+// Key is the nutrient name Mimi uses in its API.
 type Key string
 
 const (
@@ -46,10 +46,10 @@ const (
 	Fat     Key = "fat_g"
 )
 
-// Keys theo thứ tự hiển thị.
+// Keys in display order.
 var Keys = []Key{Kcal, Protein, Carbs, Fat}
 
-// Lỗi của nguồn FDC; tầng HTTP đổi sang mã apperr.
+// Errors from the FDC source; the HTTP layer maps them to apperr codes.
 var (
 	ErrNotFound    = errors.New("nutrition: food not found")
 	ErrRateLimited = errors.New("nutrition: USDA rate limit reached")
@@ -57,7 +57,7 @@ var (
 	ErrUpstream    = errors.New("nutrition: USDA unavailable")
 )
 
-// Candidate là một kết quả tìm kiếm.
+// Candidate is one search result.
 type Candidate struct {
 	FDCID       int64       `json:"fdc_id"`
 	Description string      `json:"description"`
@@ -67,20 +67,20 @@ type Candidate struct {
 	Missing     []Key       `json:"missing"`
 	Score       int         `json:"score"`
 	EnergyFrom  *EnergyFrom `json:"energy_from,omitempty"`
-	// SavedAt: có khi kết quả lấy từ bản sao đã lưu (USDA đang lỗi), là thời điểm lưu.
+	// SavedAt: set when the result comes from the saved copy (USDA is failing); the time it was saved.
 	SavedAt string `json:"saved_at,omitempty"`
 }
 
-// Per100g: giá trị trên 100 g. Vắng khóa = USDA không có số liệu đó.
+// Per100g: values per 100 g. A missing key = USDA has no data for it.
 type Per100g map[Key]float64
 
-// EnergyFrom ghi kcal lấy từ mã nào (minh bạch khi không có 1008).
+// EnergyFrom records which id the kcal came from (transparent when 1008 is missing).
 type EnergyFrom struct {
 	NutrientID int    `json:"nutrient_id"`
 	Name       string `json:"name"`
 }
 
-// Food là chi tiết một bản ghi FDC đã chuẩn hóa về 100 g.
+// Food is one FDC record's details, normalized to 100 g.
 type Food struct {
 	FDCID       int64       `json:"fdc_id"`
 	Description string      `json:"description"`
@@ -91,11 +91,11 @@ type Food struct {
 	EnergyFrom  *EnergyFrom `json:"energy_from,omitempty"`
 	Source      string      `json:"source"`
 	RetrievedAt time.Time   `json:"retrieved_at"`
-	// Saved: lấy từ bản sao đã lưu vì USDA đang lỗi; RetrievedAt là ngày lấy từ USDA.
+	// Saved: taken from the saved copy because USDA is failing; RetrievedAt is the date it was fetched from USDA.
 	Saved bool `json:"saved,omitempty"`
 }
 
-// Client gọi FDC, có cache chi tiết theo fdcId.
+// Client calls FDC, with a details cache by fdcId.
 type Client struct {
 	Key     string
 	BaseURL string
@@ -105,8 +105,8 @@ type Client struct {
 
 	mu    sync.Mutex
 	foods map[int64]cached
-	found map[int64]cached // số liệu từ kết quả tìm kiếm gần đây: dự phòng khi /food/{id} lỗi hoặc chậm
-	snap  Snapshot         // nil: không có bản sao dự phòng
+	found map[int64]cached // data from recent search results: fallback when /food/{id} fails or is slow
+	snap  Snapshot         // nil: no fallback copy
 }
 
 type cached struct {
@@ -114,7 +114,7 @@ type cached struct {
 	at time.Time
 }
 
-// New tạo client; key rỗng trả nil (tắt tính năng dinh dưỡng).
+// New creates the client; an empty key returns nil (nutrition feature off).
 func New(key string) *Client {
 	key = strings.TrimSpace(key)
 	if key == "" {
@@ -130,7 +130,7 @@ func (c *Client) clock() time.Time {
 	return time.Now()
 }
 
-// Search tìm thực phẩm theo tên tiếng Anh. prep là "raw", "cooked" hoặc rỗng, dùng để xếp hạng.
+// Search finds foods by English name. prep is "raw", "cooked" or empty, used for ranking.
 func (c *Client) Search(ctx context.Context, query, prep string, pageSize int) ([]Candidate, error) {
 	query = strings.TrimSpace(query)
 	if query == "" {
@@ -140,16 +140,16 @@ func (c *Client) Search(ctx context.Context, query, prep string, pageSize int) (
 		pageSize = 15
 	}
 	query = usdaName(query)
-	// Hai lượt: nguyên liệu cơ bản (Foundation, SR Legacy) riêng một lượt, vì khi trộn chung USDA hay
-	// đẩy món chế biến (Survey/Branded: "Chicken roll", "Dirty rice") lên trước và đẩy nguyên liệu
-	// cơ bản ra khỏi trang kết quả. Lượt 2 lấy Survey (FNDDS) và Branded cho món đóng gói / món Mỹ.
+	// Two passes: basic ingredients (Foundation, SR Legacy) get their own pass, because when mixed USDA often
+	// pushes prepared dishes (Survey/Branded: "Chicken roll", "Dirty rice") first and pushes basic
+	// ingredients off the results page. Pass 2 fetches Survey (FNDDS) and Branded for packaged / American dishes.
 	var basic searchResponse
 	if err := c.get(ctx, "/foods/search?"+searchQuery(query, pageSize, "Foundation", "SR Legacy"), &basic); err != nil {
 		return c.searchFromSnapshot(ctx, query, prep, err)
 	}
 	var other searchResponse
 	if err := c.get(ctx, "/foods/search?"+searchQuery(query, pageSize, "Survey (FNDDS)", "Branded"), &other); err != nil {
-		other.Foods = nil // lượt phụ lỗi: vẫn trả nguyên liệu cơ bản
+		other.Foods = nil // second pass failed: still return basic ingredients
 	}
 	seen := map[int64]bool{}
 	out := make([]Candidate, 0, len(basic.Foods)+len(other.Foods))
@@ -167,7 +167,7 @@ func (c *Client) Search(ctx context.Context, query, prep string, pageSize int) (
 	c.rememberFound(out)
 	ranked := Rank(out, query, prep)
 	if c.snap != nil && len(ranked) > 0 {
-		_ = c.snap.PutSearch(ctx, SearchKey(query, prep), ranked, c.clock().UTC()) // lưu bản sao, lỗi thì bỏ qua
+		_ = c.snap.PutSearch(ctx, SearchKey(query, prep), ranked, c.clock().UTC()) // save a copy; ignore errors
 	}
 	return ranked, nil
 }
@@ -182,7 +182,7 @@ func searchQuery(query string, pageSize int, dataTypes ...string) string {
 	return q.Encode()
 }
 
-// rememberFound giữ số liệu của các bản ghi vừa tìm thấy (tối đa 2.000, trong TTL), cùng nguồn USDA.
+// rememberFound keeps the data of records just found (up to 2,000, within the TTL), from the same USDA source.
 func (c *Client) rememberFound(cs []Candidate) {
 	now := c.clock()
 	c.mu.Lock()
@@ -199,7 +199,7 @@ func (c *Client) rememberFound(cs []Candidate) {
 	}
 }
 
-// foodFromSearch: /food/{id} lỗi tạm thời thì dùng số liệu của chính bản ghi đó lấy từ kết quả tìm kiếm.
+// foodFromSearch: if /food/{id} fails temporarily, use that record's own data from the search results.
 func (c *Client) foodFromSearch(id int64, cause error) (Food, bool) {
 	if !fallbackable(cause) {
 		return Food{}, false
@@ -213,7 +213,7 @@ func (c *Client) foodFromSearch(id int64, cause error) (Food, bool) {
 	return v.f, true
 }
 
-// Food đọc chi tiết theo fdcId (có cache).
+// Food reads details by fdcId (cached).
 func (c *Client) Food(ctx context.Context, id int64) (Food, error) {
 	if id <= 0 {
 		return Food{}, ErrNotFound
@@ -259,7 +259,7 @@ func (c *Client) get(ctx context.Context, path string, dst any) error {
 	req.Header.Set("Accept", "application/json")
 	resp, err := c.HTTP.Do(req)
 	if err != nil {
-		// Không đưa err (có thể chứa URL) ra ngoài nguyên văn; URL không chứa khóa vì khóa ở header.
+		// Never pass err (may contain the URL) out verbatim; the URL has no key because the key is in a header.
 		return fmt.Errorf("%w: %v", ErrUpstream, err)
 	}
 	defer resp.Body.Close()
@@ -283,7 +283,7 @@ func (c *Client) get(ctx context.Context, path string, dst any) error {
 	return nil
 }
 
-// ---------------- JSON của FDC ----------------
+// ---------------- FDC JSON ----------------
 
 type searchResponse struct {
 	Foods []struct {
@@ -295,7 +295,7 @@ type searchResponse struct {
 	} `json:"foods"`
 }
 
-// Kết quả tìm kiếm: nutrientId / unitName / value, giá trị trên 100 g.
+// Search results: nutrientId / unitName / value, values per 100 g.
 type searchNutrient struct {
 	NutrientID   int      `json:"nutrientId"`
 	NutrientName string   `json:"nutrientName"`
@@ -311,7 +311,7 @@ type detailResponse struct {
 	FoodNutrients []detailNutrient `json:"foodNutrients"`
 }
 
-// Chi tiết: nutrient.id / unitName / amount, giá trị trên 100 g (cả Branded).
+// Details: nutrient.id / unitName / amount, values per 100 g (Branded too).
 type detailNutrient struct {
 	Nutrient struct {
 		ID       int    `json:"id"`
@@ -348,7 +348,7 @@ func fromDetail(r []detailNutrient) (Per100g, *EnergyFrom) {
 	return normalize(xs)
 }
 
-// normalize chọn đúng mã và đúng đơn vị. Đơn vị sai (ví dụ kJ, mg) thì bỏ, để thành "thiếu".
+// normalize picks the right id and the right unit. Wrong units (e.g. kJ, mg) are dropped and become "missing".
 func normalize(xs []nv) (Per100g, *EnergyFrom) {
 	per := Per100g{}
 	byID := map[int]nv{}
@@ -384,8 +384,8 @@ func missing(p Per100g) []Key {
 	return out
 }
 
-// Tên thường gọi (Mỹ) → cách USDA đặt tên, để không ghép nhầm: "bun" trong USDA là "Rolls, hamburger",
-// còn tìm "bun" thì ra "Cinnamon buns, frosted". Chỉ đổi khi cả cụm khớp.
+// Common (US) names → USDA naming, to avoid wrong matches: "bun" in USDA is "Rolls, hamburger",
+// while searching "bun" returns "Cinnamon buns, frosted". Only replaced when the whole phrase matches.
 var usdaNames = map[string]string{
 	"bun": "rolls hamburger", "buns": "rolls hamburger", "burger bun": "rolls hamburger", "hamburger bun": "rolls hamburger",
 	"hot dog bun": "rolls hot dog",

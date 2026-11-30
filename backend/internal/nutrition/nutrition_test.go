@@ -11,7 +11,7 @@ import (
 	"time"
 )
 
-// Dữ liệu trong test là JSON TỰ DỰNG theo đúng cấu trúc FDC để kiểm logic, không phải số liệu USDA thật.
+// Test data is HAND-MADE JSON following the FDC structure to test the logic, not real USDA numbers.
 
 const searchJSON = `{"foods":[
  {"fdcId":1,"description":"Egg, whole, raw, fresh","dataType":"SR Legacy","foodNutrients":[
@@ -76,11 +76,11 @@ func TestSearchRanksTrustedAndPreparation(t *testing.T) {
 	if got[len(got)-1].DataType != "Branded" {
 		t.Fatalf("branded should rank last: %+v", got)
 	}
-	// kJ không bao giờ thành kcal; dùng Atwater General và ghi rõ nguồn.
+	// kJ never becomes kcal; use Atwater General and record the source.
 	if got[0].Per100g[Kcal] != 150 || got[0].EnergyFrom == nil || got[0].EnergyFrom.NutrientID != NutrientEnergyAtwaterG {
 		t.Fatalf("energy: %+v %+v", got[0].Per100g, got[0].EnergyFrom)
 	}
-	// Bản ghi thiếu chất: báo thiếu, không bịa 0.
+	// Record missing a nutrient: report it as missing, never invent 0.
 	for _, c := range got {
 		if c.FDCID == 2 {
 			if _, ok := c.Per100g[Protein]; ok || len(c.Missing) != 3 {
@@ -141,11 +141,11 @@ func TestUpstreamErrors(t *testing.T) {
 
 func TestCalculate(t *testing.T) {
 	egg := Per100g{Kcal: 150, Protein: 13, Fat: 11, Carbs: 1}
-	bread := Per100g{Kcal: 250, Protein: 10, Carbs: 45} // thiếu fat
+	bread := Per100g{Kcal: 250, Protein: 10, Carbs: 45} // no fat
 	r := Calculate([]Line{
 		{Name: "egg", Grams: 100, FDCID: 3, Per100g: egg},
 		{Name: "toast", Grams: 60, FDCID: 4, Per100g: bread},
-		{Name: "butter", Grams: 5}, // chưa ghép FDC
+		{Name: "butter", Grams: 5}, // not matched to FDC
 	}, 2)
 	if r.Totals[Kcal] != 300 || r.Totals[Protein] != 19 || r.Totals[Carbs] != 28 || r.Totals[Fat] != 11 {
 		t.Fatalf("totals: %+v", r.Totals)
@@ -156,22 +156,22 @@ func TestCalculate(t *testing.T) {
 	if r.Lines[2].MatchStatus != "unmatched" || len(r.Lines[2].Missing) != 4 {
 		t.Fatalf("unmatched line: %+v", r.Lines[2])
 	}
-	if len(r.Incomplete) != 4 { // bơ chưa ghép nên mọi chất đều chưa đủ
+	if len(r.Incomplete) != 4 { // butter is unmatched, so every nutrient is incomplete
 		t.Fatalf("incomplete: %v", r.Incomplete)
 	}
-	// Sửa gram thì tính lại nhất quán (AC03).
+	// Changing grams recalculates consistently (AC03).
 	r2 := Calculate([]Line{{Name: "egg", Grams: 50, FDCID: 3, Per100g: egg}}, 1)
 	if r2.Totals[Kcal] != 75 || len(r2.Incomplete) != 0 {
 		t.Fatalf("recalc: %+v", r2)
 	}
-	// Không có số liệu nào: để trống, không ghi 0.
+	// No data at all: leave it empty, never write 0.
 	r3 := Calculate([]Line{{Name: "sauce", Grams: 15}}, 0)
 	if _, ok := r3.Totals[Kcal]; ok || r3.Servings != 1 {
 		t.Fatalf("empty: %+v", r3)
 	}
 }
 
-// Món chế biến có tên gần giống ("Dirty rice", "Chicken, chicken roll") không được vượt nguyên liệu cơ bản.
+// Prepared dishes with similar names ("Dirty rice", "Chicken, chicken roll") must not outrank basic ingredients.
 func TestRankPrefersPlainIngredient(t *testing.T) {
 	cs := []Candidate{
 		{FDCID: 1, Description: "Dirty rice", DataType: "Survey (FNDDS)"},
@@ -187,7 +187,7 @@ func TestRankPrefersPlainIngredient(t *testing.T) {
 	}
 }
 
-// Tìm kiếm gọi 2 lượt (cơ bản rồi Survey/Branded), bỏ trùng; lượt phụ lỗi vẫn trả kết quả cơ bản.
+// Search makes 2 passes (basic, then Survey/Branded) and dedupes; if the second pass fails, basic results are still returned.
 func TestSearchTwoPasses(t *testing.T) {
 	var hits int32
 	c := fakeFDC(t, 200, searchJSON, &hits)

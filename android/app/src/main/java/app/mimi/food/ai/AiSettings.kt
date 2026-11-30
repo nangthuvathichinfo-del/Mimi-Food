@@ -2,7 +2,7 @@ package app.mimi.food.ai
 
 import android.content.Context
 
-/** Chế độ AI chọn ở màn AI Diagnostics, lưu lại giữa các lần mở app. */
+/** AI mode chosen on the AI Diagnostics screen, kept between app launches. */
 object AiSettings {
     private const val PREFS = "mimi-ai-settings"
     @Volatile var mode: AiMode = AiMode.PREFER_ON_DEVICE; private set

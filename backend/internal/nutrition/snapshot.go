@@ -9,9 +9,9 @@ import (
 	"time"
 )
 
-// Snapshot lưu bản sao kết quả USDA đã lấy được (Firestore trên cloud). Khi USDA lỗi tạm thời
-// (mất kết nối, hết lượt, khóa bị từ chối) thì trả bản sao đó, ghi rõ ngày lấy, thay vì để S05 trống.
-// Số liệu trong bản sao vẫn là số của USDA, không tự sinh. NotFound thì không dùng bản sao.
+// Snapshot stores copies of USDA results already fetched (Firestore in the cloud). When USDA fails temporarily
+// (no connection, quota used up, key rejected), that copy is returned with its fetch date, instead of leaving S05 empty.
+// The numbers in the copy are still USDA's, never generated. NotFound never uses the copy.
 type Snapshot interface {
 	GetSearch(ctx context.Context, key string) (cands []Candidate, savedAt time.Time, ok bool, err error)
 	PutSearch(ctx context.Context, key string, cands []Candidate, savedAt time.Time) error
@@ -19,20 +19,20 @@ type Snapshot interface {
 	PutFood(ctx context.Context, f Food) error
 }
 
-// WithSnapshot bật bản sao dự phòng.
+// WithSnapshot enables the fallback copy.
 func (c *Client) WithSnapshot(s Snapshot) *Client {
 	c.snap = s
 	return c
 }
 
-// SearchKey: khóa ổn định cho một lần tìm (chữ thường, gộp khoảng trắng, kèm raw/cooked).
+// SearchKey: a stable key for one search (lower case, collapsed spaces, plus raw/cooked).
 func SearchKey(query, prep string) string {
 	q := strings.Join(strings.Fields(strings.ToLower(query)), " ")
 	h := sha1.Sum([]byte(q + "|" + prep))
 	return hex.EncodeToString(h[:])
 }
 
-// fallbackable: lỗi tạm thời của USDA, có thể dùng bản sao.
+// fallbackable: a temporary USDA error where the copy may be used.
 func fallbackable(err error) bool {
 	return err != nil && !errors.Is(err, ErrNotFound) && (errors.Is(err, ErrUpstream) || errors.Is(err, ErrRateLimited) || errors.Is(err, ErrBadKey))
 }

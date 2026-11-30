@@ -3,14 +3,14 @@ package app.mimi.food.ai
 import kotlinx.serialization.Serializable
 
 /**
- * Ánh xạ FoodResult (hợp đồng chung Nano/Cloud) sang kiểu mà Mimi web đã có (frontend/src/food/ai/engine.ts:
- * StepResult<MealAnalysis>, StepResult<Normalized>). Web giữ nguyên luồng S01–S06; app Android chỉ thay "engine".
+ * Maps FoodResult (shared Nano/Cloud contract) to the types Mimi web already has (frontend/src/food/ai/engine.ts:
+ * StepResult<MealAnalysis>, StepResult<Normalized>). The web keeps its S01–S06 flow; the Android app only swaps the "engine".
  *
- * Gram mỗi nguyên liệu là ƯỚC TÍNH của code từ portionSize (model không đoán gram), người dùng sửa ở S04.
- * Dinh dưỡng vẫn do USDA + code tính.
+ * Grams per ingredient are ESTIMATED by code from portionSize (the model does not guess grams); the user edits them on S04.
+ * Nutrition is still computed by USDA + code.
  */
 object WebContract {
-    /** Tổng gram ước tính cho một suất theo portionSize. */
+    /** Estimated total grams for one serving by portionSize. */
     fun portionGrams(p: PortionSize): Int = when (p) {
         PortionSize.small -> 250
         PortionSize.medium -> 400
@@ -23,7 +23,7 @@ object WebContract {
         PortionSize.large -> 1.4
     }
 
-    /** Gram một suất VỪA của nguyên liệu hay gặp (giống TYPICAL_GRAMS ở frontend/src/food/ai/foodResult.ts). */
+    /** Grams for a MEDIUM serving of common ingredients (same as TYPICAL_GRAMS in frontend/src/food/ai/foodResult.ts). */
     private val typicalGrams: List<Pair<Regex, Int>> = listOf(
         "\\b(garlic|ginger|herb|parsley|cilantro|basil|oregano|thyme|rosemary|dill|mint|chive|scallion|green onion|spring onion|spice|black pepper|chili flake|salt|seasoning|sesame|seeds?)" to 5,
         "\\b(chili|chile|jalape)" to 10,
@@ -41,8 +41,8 @@ object WebContract {
     ).map { (re, g) -> Regex(re) to g }
 
     /**
-     * Gram từng nguyên liệu: nguyên liệu quen theo bảng (×0.7 small, ×1.4 large), phần còn lại của suất
-     * chia cho nguyên liệu lạ. Chỉ là điểm khởi đầu để người dùng sửa ở S04.
+     * Grams per ingredient: known ingredients from the table (×0.7 small, ×1.4 large); the rest of the serving
+     * is split among unknown ones. Only a starting point for the user to edit on S04.
      */
     fun estimateGrams(ingredients: List<String>, portion: PortionSize): List<Int> {
         val k = scale(portion)
@@ -63,7 +63,7 @@ object WebContract {
         val needsConfirmation: Boolean = false,
     )
 
-    /** MealAnalysis của web + các field FoodResult (web bỏ qua field lạ; dùng dần cho S04/S05). */
+    /** The web's MealAnalysis + FoodResult fields (the web ignores unknown fields; used gradually by S04/S05). */
     @Serializable
     data class MealAnalysis(
         val dishName: String,
@@ -92,7 +92,7 @@ object WebContract {
     @Serializable
     data class StepResult<T>(val value: T, val step: Step, val earlierSteps: List<Step>? = null)
 
-    /** null nghĩa là không dùng được (UNKNOWN / không phải đồ ăn / không có nguyên liệu): web báo lỗi nhẹ nhàng. */
+    /** null means unusable (UNKNOWN / not food / no ingredients): the web shows a gentle error. */
     fun toMealAnalysis(r: FoodResult): MealAnalysis? {
         if (!r.isFood || r.dishName == FoodResult.UNKNOWN || r.visibleIngredients.isEmpty()) return null
         val grams = estimateGrams(r.visibleIngredients, r.portionSize)

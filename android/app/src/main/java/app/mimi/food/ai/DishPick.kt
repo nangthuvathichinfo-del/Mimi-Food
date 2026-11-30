@@ -5,9 +5,9 @@ import com.google.firebase.ai.annotations.Guide
 import kotlinx.serialization.Serializable
 
 /**
- * Tác vụ chữ "dish-pick" của Mimi web (frontend/src/food/dishPick.ts): web lọc sẵn 5–8 món trong danh sách
- * FNDDS theo nguyên liệu nhìn thấy, AI chỉ chọn số thứ tự (0 = không món nào hợp). Không gửi ảnh.
- * Prompt phải giống hệt dishPickPrompt() bên web: sửa bên này thì sửa cả bên kia, tăng VERSION.
+ * Mimi web's "dish-pick" text task (frontend/src/food/dishPick.ts): the web pre-filters 5–8 dishes from the
+ * FNDDS list by visible ingredients, and the AI only picks an index (0 = none fits). No image is sent.
+ * The prompt must be identical to dishPickPrompt() on the web: change both together and bump VERSION.
  */
 object DishPick {
     const val VERSION = "dish-pick-v1"
@@ -28,7 +28,7 @@ object DishPick {
                 "${i + 1}. ${c.name} (main ingredients: ${c.ingredients.take(5).joinToString(", ")})"
             }.joinToString("\n")
 
-    /** Số AI trả hợp lệ (0..số món) thì giữ, ngoài khoảng thì báo lỗi để web giữ tên của bước ảnh. */
+    /** Keep the AI's number if valid (0..number of dishes); otherwise report an error so the web keeps the image-step name. */
     fun validChoice(choice: Int, candidates: Int): Int {
         require(choice in 0..minOf(candidates, MAX_CANDIDATES)) { "Dish choice out of range: $choice" }
         return choice

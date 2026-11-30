@@ -1,11 +1,11 @@
 /**
- * #BuildHybridAI 2026 — lớp Hybrid AI dùng chung cho Mimi Food Intelligence.
+ * #BuildHybridAI 2026 — shared Hybrid AI layer for Mimi AI.
  *
- * Gọi Gemini Nano trên máy (Chrome Prompt API) qua Firebase AI Logic, và Gemini trên cloud khi
- * máy không chạy được. Mỗi kết quả trả kèm `source` lấy từ `response.inferenceSource` của SDK,
- * không tự đoán: ON_DEVICE chỉ hiện khi SDK thật sự chạy trên máy.
+ * Calls Gemini Nano on device (Chrome Prompt API) through Firebase AI Logic, and Gemini in the cloud when
+ * the device cannot run it. Every result carries `source` taken from the SDK's `response.inferenceSource`,
+ * never guessed: ON_DEVICE is shown only when the SDK really ran on the device.
  *
- * Không đụng đến luồng AI cũ của Mimi (đọc hóa đơn, giá online, Ask Mimi vẫn đi qua backend Go).
+ * Does not touch Mimi's older AI flows (receipt reading, online prices, Ask Mimi still go through the Go backend).
  */
 import { getApp, getApps, initializeApp, type FirebaseApp } from "firebase/app";
 import {
@@ -27,14 +27,14 @@ export type Source = "ON_DEVICE" | "IN_CLOUD" | "UNKNOWN";
 const env = import.meta.env;
 const APP_NAME = "mimi-hybrid";
 
-/** Có cấu hình Firebase thật (project bật Firebase AI Logic) thì mới gọi được cloud. */
+/** The cloud can only be called with a real Firebase config (project with Firebase AI Logic enabled). */
 export const CLOUD_CONFIGURED = API_MODE === "live";
 
 /**
  * App Firebase cho Hybrid AI.
- * - Bản live: dùng chính app Firebase của Mimi (đã có App Check, AI Logic bắt buộc App Check cho cloud).
- * - Bản mock / trang kiểm chứng: app riêng tên "mimi-hybrid" với giá trị giữ chỗ. Chỉ ONLY_ON_DEVICE chạy
- *   được khi đó và mọi lệnh gọi cloud sẽ hỏng, nên một kết quả thành công chắc chắn đến từ máy.
+ * - Live build: uses Mimi's own Firebase app (App Check already set up; AI Logic requires App Check for the cloud).
+ * - Mock build / check page: a separate app named "mimi-hybrid" with placeholder values. Only ONLY_ON_DEVICE can run
+ *   then and every cloud call fails, so a successful result is guaranteed to come from the device.
  */
 function hybridApp(): FirebaseApp {
   const fb = firebase();
@@ -43,12 +43,12 @@ function hybridApp(): FirebaseApp {
   return initializeApp({ apiKey: "on-device-only", projectId: "on-device-only", appId: "on-device-only" }, APP_NAME);
 }
 
-/** Model cloud mặc định cho phần fallback; đổi bằng VITE_HYBRID_CLOUD_MODEL. */
+/** Default cloud model for the fallback; override with VITE_HYBRID_CLOUD_MODEL. */
 export const CLOUD_MODEL: string = env.VITE_HYBRID_CLOUD_MODEL || "gemini-3.5-flash-lite";
 
 /**
- * Nhà cung cấp Gemini Cloud: "googleai" (Gemini Developer API, mặc định) hoặc "vertex" (Vertex AI Gemini API,
- * tính vào Google Cloud billing). Đặt bằng VITE_AI_BACKEND (deploy: AI_BACKEND=vertex). Nano trên máy không đổi.
+ * Gemini Cloud provider: "googleai" (Gemini Developer API, default) or "vertex" (Vertex AI Gemini API,
+ * billed to Google Cloud). Set with VITE_AI_BACKEND (deploy: AI_BACKEND=vertex). On-device Nano is unchanged.
  */
 export const AI_BACKEND: "googleai" | "vertex" = env.VITE_AI_BACKEND === "vertex" ? "vertex" : "googleai";
 const MAX_OUTPUT_TOKENS = 2048;
@@ -57,11 +57,11 @@ const backend = () => (AI_BACKEND === "vertex" ? new AgentPlatformBackend(env.VI
 export type HybridOptions = {
   mode: InferenceMode;
   system?: string;
-  /** Ngôn ngữ chữ vào/ra trên máy. Gemini Nano chỉ nhận một số ngôn ngữ; mặc định tiếng Anh. */
+  /** Text input/output language on device. Gemini Nano accepts only some languages; English by default. */
   languages?: string[];
-  /** Có gửi ảnh cho model trên máy không. */
+  /** Whether images are sent to the on-device model. */
   image?: boolean;
-  /** JSON Schema ràng buộc câu trả lời trên máy (Prompt API responseConstraint). */
+  /** JSON Schema that constrains the on-device answer (Prompt API responseConstraint). */
   jsonSchema?: { [key: string]: unknown };
   inCloud?: Partial<ModelParams>;
 };
@@ -82,7 +82,7 @@ export function createHybridModel(o: HybridOptions): GenerativeModel {
     inCloudParams: {
       model: CLOUD_MODEL,
       ...(o.system ? { systemInstruction: o.system } : {}),
-      // Giới hạn token trả về: chặn chi phí chạy quá (checklist bảo mật mục 10). FoodResult cần < 1.000 token.
+      // Output token cap: stops runaway cost (security checklist item 10). FoodResult needs < 1,000 tokens.
       generationConfig: { maxOutputTokens: MAX_OUTPUT_TOKENS, ...(o.jsonSchema ? { responseMimeType: "application/json", responseJsonSchema: o.jsonSchema } : {}) },
       ...o.inCloud,
     },
@@ -105,7 +105,7 @@ export async function runHybrid(model: GenerativeModel, parts: string | Array<st
   return { text: r.response.text(), source: toSource(r.response.inferenceSource), ms, online };
 }
 
-/** Ảnh → Part inlineData JPEG (máy chỉ nhận JPEG/PNG; ảnh lớn được thu nhỏ). */
+/** Image → JPEG inlineData Part (the device accepts only JPEG/PNG; large images are downscaled). */
 export async function imagePart(blob: Blob, maxSide = 1024): Promise<Part> {
   const bmp = await createImageBitmap(blob);
   const k = Math.min(1, maxSide / Math.max(bmp.width, bmp.height));
@@ -117,7 +117,7 @@ export async function imagePart(blob: Blob, maxSide = 1024): Promise<Part> {
   return { type: "inlineData", inlineData: { mimeType: "image/jpeg", data } };
 }
 
-// ---------------- Chrome Prompt API thô (để chẩn đoán, không qua SDK) ----------------
+// ---------------- Raw Chrome Prompt API (for diagnostics, not through the SDK) ----------------
 
 type LM = {
   availability(o?: object): Promise<string>;

@@ -1,10 +1,10 @@
 /**
- * FoodResult v1 + prompt food-v2 — hợp đồng CHUNG cho Gemini Nano và Gemini Cloud, trên web và Android
- * (roadmap 22/11, Stage 2). Bản Android: android/app/src/main/java/app/mimi/food/ai/{FoodResult,Prompts,WebContract}.kt.
- * Đổi ở đây thì đổi cả bên đó, và tăng FOOD_PROMPT_VERSION.
+ * FoodResult v1 + prompt food-v2 — SHARED contract for Gemini Nano and Gemini Cloud, on web and Android
+ * (roadmap 22/11, Stage 2). Android version: android/app/src/main/java/app/mimi/food/ai/{FoodResult,Prompts,WebContract}.kt.
+ * Change both together, and bump FOOD_PROMPT_VERSION.
  *
- * Model chỉ nhìn ảnh: tên món, món thay thế, nguyên liệu nhìn thấy, khẩu phần, có cần xác nhận không.
- * Gram là ước tính của CODE từ portionSize (người dùng sửa ở S04); dinh dưỡng do USDA + code tính.
+ * The model only looks at the photo: dish name, alternative dishes, visible ingredients, portion size, whether confirmation is needed.
+ * Grams are estimated by CODE from portionSize (the user edits them on S04); nutrition is computed by USDA + code.
  */
 import type { MealAnalysis } from "./engine";
 import { canonicalDishName, uniqueDishNames } from "../dishName";
@@ -13,7 +13,7 @@ export type PortionSize = "small" | "medium" | "large";
 
 export type FoodResult = {
   isFood: boolean;
-  dishName: string; // "UNKNOWN" khi không nhận ra
+  dishName: string; // "UNKNOWN" when not recognized
   alternatives: string[];
   visibleIngredients: string[];
   portionSize: PortionSize;
@@ -21,7 +21,7 @@ export type FoodResult = {
 };
 
 export const UNKNOWN = "UNKNOWN";
-export const FOOD_PROMPT_VERSION = "food-v4"; // v4 (30/11): cấm tên bữa chung (Breakfast, Lunch…); nhiều món riêng thì đặt theo 2–3 món chính. v3 (23/11): tên nguyên liệu cụ thể (rice noodles, basil…), cấm tên mơ hồ. v2: nguyên liệu nhìn thấy trước, cấm thêm nguyên liệu "thường có"
+export const FOOD_PROMPT_VERSION = "food-v4"; // v4 (30/11): no generic meal names (Breakfast, Lunch…); several separate dishes are named after the 2–3 main ones. v3 (23/11): specific ingredient names (rice noodles, basil…), no vague names. v2: visible ingredients first, no adding "usual" ingredients
 
 export const FOOD_PROMPT = [
   "Look at the photo and analyze the main food dish.",
@@ -40,8 +40,8 @@ export const FOOD_PROMPT = [
 ].join("\n");
 
 /**
- * Cloud kiểm tra bản nháp của Nano (yêu cầu 23/11): vẫn gửi ảnh (Cloud cần nhìn ảnh mới sửa được), kèm kết quả
- * Nano để Cloud sửa thay vì phân tích lại từ đầu. Cùng schema FoodResult v1.
+ * Cloud checks Nano's draft (request 23/11): the photo is still sent (the Cloud must see it to correct), together with
+ * Nano's result so the Cloud corrects it instead of analyzing from scratch. Same FoodResult v1 schema.
  */
 export function verifyPrompt(draft: { dishName: string; ingredients: string[] }): string {
   return [
@@ -59,12 +59,12 @@ export function verifyPrompt(draft: { dishName: string; ingredients: string[] })
   ].join("\n");
 }
 
-/** JSON Schema dùng cho cả Prompt API (responseConstraint) và Gemini Cloud (responseJsonSchema). */
+/** JSON Schema used for both the Prompt API (responseConstraint) and Gemini Cloud (responseJsonSchema). */
 export const FOOD_RESULT_SCHEMA = {
   type: "object",
   properties: {
     isFood: { type: "boolean", description: "True if the main subject of the photo is food or a drink" },
-    // Nguyên liệu đứng trước tên món: model tạo JSON theo thứ tự, nên nhìn ảnh trước rồi mới đặt tên (v2).
+    // Ingredients come before the dish name: the model writes JSON in order, so it looks at the photo before naming (v2).
     visibleIngredients: { type: "array", items: { type: "string" }, maxItems: 8, description: "Only ingredients you can actually see in the photo, short specific English food names" },
     dishName: { type: "string", description: "Most likely dish name in short common English, or UNKNOWN" },
     alternatives: { type: "array", items: { type: "string" }, maxItems: 3, description: "Other plausible dish names when uncertain" },
@@ -78,15 +78,15 @@ const clean = (v: unknown, max: number) => (typeof v === "string" ? v.trim().rep
 const strings = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
 
 /**
- * Tên bữa chung không phải tên món (30/11): "Breakfast", "Kids Lunch", "Healthy Meal"… Model đôi khi trả về
- * khi ảnh có nhiều món để riêng (hộp cơm). Không chặn tên món thật như "American Breakfast", "Breakfast Burrito".
+ * Generic meal names are not dish names (30/11): "Breakfast", "Kids Lunch", "Healthy Meal"… The model sometimes returns them
+ * when the photo has several separate dishes (lunch box). Real dish names like "American Breakfast" or "Breakfast Burrito" are not blocked.
  */
 const GENERIC_DISH = /^(?:(?:a|an|the)\s+)?(?:(?:healthy|kids?|kid's|children's|toddler|baby|school|light|simple|mixed|balanced|quick|morning|packed)\s+)?(?:breakfast|brunch|lunch|dinner|supper|snacks?|meals?|food|foods|dish|plate|lunch\s*box|lunchbox|bento(?:\s+box)?)$/i;
 export function isGenericDishName(name: string): boolean {
   return GENERIC_DISH.test(name.trim().replace(/[.!]+$/, ""));
 }
 
-/** Tên ghép từ 2–3 nguyên liệu nhìn thấy: ["eggs","grapes","broccoli"] → "Eggs with Grapes & Broccoli". */
+/** Name built from 2–3 visible ingredients: ["eggs","grapes","broccoli"] → "Eggs with Grapes & Broccoli". */
 export function nameFromIngredients(items: string[]): string {
   const xs = items.slice(0, 3);
   if (!xs.length) return "";
@@ -94,18 +94,18 @@ export function nameFromIngredients(items: string[]): string {
   return canonicalDishName(raw);
 }
 
-/** Đọc + làm sạch JSON của model (giống FoodResult.sanitized() bên Android). */
+/** Parse + clean the model's JSON (like FoodResult.sanitized() on Android). */
 export function parseFoodResult(j: unknown): FoodResult {
   const o = (j ?? {}) as Record<string, unknown>;
   const visibleIngredients = [...new Set(strings(o.visibleIngredients).map((i) => clean(i, 40).toLowerCase()).filter(Boolean))].slice(0, 8);
   const rawAlts = strings(o.alternatives).map((a) => clean(a, 80)).filter((a) => a && a.toUpperCase() !== UNKNOWN && !isGenericDishName(a));
   let name = clean(o.dishName, 80) || UNKNOWN;
-  // Tên bữa chung → lấy món thay thế đầu tiên, không có thì ghép từ nguyên liệu; luôn hỏi người dùng xác nhận.
+  // Generic meal name → use the first alternative dish, else build one from ingredients; always ask the user to confirm.
   const generic = isGenericDishName(name);
   if (generic) name = rawAlts.shift() || nameFromIngredients(visibleIngredients) || UNKNOWN;
   const isUnknown = name.toUpperCase() === UNKNOWN;
   const dishName = isUnknown ? UNKNOWN : canonicalDishName(name) || UNKNOWN;
-  // Tên món chuẩn hoá (dishName.ts); món thay thế bỏ trùng theo khoá chuẩn, không trùng tên chính.
+  // Normalized dish name (dishName.ts); alternatives deduplicated by normalized key and never equal to the main name.
   const alternatives = uniqueDishNames(rawAlts, [dishName]).slice(0, 3);
   const portionSize: PortionSize = o.portionSize === "small" || o.portionSize === "large" ? o.portionSize : "medium";
   return {
@@ -120,7 +120,7 @@ export function parseFoodResult(j: unknown): FoodResult {
 
 export type QualityReason = "NOT_FOOD" | "UNKNOWN_DISH" | "NEEDS_CONFIRMATION";
 
-/** Mimi Quality Fallback (Stage 7): kết quả on-device chưa đủ tốt thì hỏi Cloud. Không dùng "confidence" tự sinh. */
+/** Mimi Quality Fallback (Stage 7): if the on-device result is not good enough, ask the Cloud. Never uses a self-reported "confidence". */
 export function qualityReason(r: FoodResult): QualityReason | null {
   if (!r.isFood) return "NOT_FOOD";
   if (r.dishName === UNKNOWN) return "UNKNOWN_DISH";
@@ -131,11 +131,11 @@ export function qualityReason(r: FoodResult): QualityReason | null {
 export const PORTION_GRAMS: Record<PortionSize, number> = { small: 250, medium: 400, large: 600 };
 
 /**
- * Gram một suất VỪA (medium) của nguyên liệu hay gặp; small ×0.7, large ×1.4. Chỉ là điểm khởi đầu
- * để người dùng sửa ở S04 — tốt hơn chia đều (rau xà lách không nặng bằng cơm). Không khớp thì chia phần còn lại.
+ * Grams for a MEDIUM serving of common ingredients; small ×0.7, large ×1.4. Only a starting point
+ * for the user to edit on S04 — better than an even split (lettuce weighs less than rice). Unmatched items share the rest.
  */
 const TYPICAL_GRAMS: [RegExp, number][] = [
-  // Gia vị, rau thơm: vài gram. Đứng đầu để "green onion", "black pepper" không rơi vào nhóm rau 60 g.
+  // Spices and herbs: a few grams. Listed first so "green onion" and "black pepper" do not fall into the 60 g vegetable group.
   [/\b(garlic|ginger|herb|parsley|cilantro|basil|oregano|thyme|rosemary|dill|mint|chive|scallion|green onion|spring onion|spice|black pepper|chili flake|salt|seasoning|sesame|seeds?)/, 5],
   [/\b(chili|chile|jalape)/, 10],
   [/\b(broth|stock|soup)/, 250],
@@ -160,7 +160,7 @@ export function estimateGrams(ingredients: string[], portion: PortionSize): numb
   return known.map((g) => Math.round(Math.min(400, Math.max(10, g !== undefined ? g * SCALE[portion] : rest / unknown))));
 }
 
-/** FoodResult → MealAnalysis của luồng S03–S05. null = không dùng được (không phải đồ ăn / UNKNOWN / không có nguyên liệu). */
+/** FoodResult → MealAnalysis for the S03–S05 flow. null = unusable (not food / UNKNOWN / no ingredients). */
 export function toMealAnalysis(r: FoodResult): MealAnalysis | null {
   if (!r.isFood || r.dishName === UNKNOWN || r.visibleIngredients.length === 0) return null;
   const grams = estimateGrams(r.visibleIngredients, r.portionSize);

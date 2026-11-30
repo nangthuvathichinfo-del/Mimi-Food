@@ -8,10 +8,10 @@ import com.google.firebase.appcheck.appCheck
 import com.google.firebase.appcheck.debug.DebugAppCheckProviderFactory
 
 /**
- * Khởi tạo Firebase + App Check (AI Logic bắt buộc App Check cho cloud từ 02/11/2026).
+ * Initializes Firebase + App Check (AI Logic requires App Check for the cloud since 02/11/2026).
  *
- * Bản thi dùng App Check debug provider (luật cuộc thi cho phép debug token). Token debug hiện trong
- * Developer Panel để bạn dán vào Firebase console → App Check → Manage debug tokens.
+ * The contest build uses the App Check debug provider (contest rules allow debug tokens). The debug token is shown in the
+ * Developer Panel so it can be pasted into Firebase console → App Check → Manage debug tokens.
  */
 class MimiApp : Application() {
     override fun onCreate() {
@@ -20,7 +20,7 @@ class MimiApp : Application() {
             FirebaseApp.initializeApp(this)
             Firebase.appCheck.installAppCheckProviderFactory(DebugAppCheckProviderFactory.getInstance())
         } else {
-            // Không có google-services.json: giá trị giữ chỗ, cloud chắc chắn hỏng, chỉ on-device chạy được.
+            // No google-services.json: placeholder values, the cloud will surely fail, only on-device can run.
             FirebaseApp.initializeApp(
                 this,
                 FirebaseOptions.Builder()

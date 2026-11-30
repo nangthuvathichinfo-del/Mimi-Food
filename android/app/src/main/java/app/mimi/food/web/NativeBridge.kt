@@ -35,14 +35,14 @@ import org.json.JSONObject
 import java.time.Instant
 
 /**
- * Cầu nối window.mimiNativeAI mà Mimi web đã chờ sẵn (frontend/src/food/ai/nativeEngine.ts):
+ * The window.mimiNativeAI bridge that Mimi web already expects (frontend/src/food/ai/nativeEngine.ts):
  *   window.mimiNativeAI.run(task, payloadJson): Promise<string StepResult JSON>
- * Web gọi qua shim JS (SHIM) → MimiAndroid.run(id, task, payload) → coroutine → __mimiNativeResolve(id, ok, json).
+ * The web calls through a JS shim (SHIM) → MimiAndroid.run(id, task, payload) → coroutine → __mimiNativeResolve(id, ok, json).
  *
- * Tác vụ: "image-analysis" (ảnh → FoodResult → MealAnalysis), "ingredient-normalization" (chữ),
- * "dish-pick" (chữ: chọn tên món trong danh sách web gửi sang, xem frontend/src/food/dishPick.ts),
- * "receipt-read" (một ảnh bill → các dòng chữ cho POST /receipts/read-text, xem frontend/src/hybrid/receiptNano.ts).
- * Nơi chạy (execution local/cloud) lấy từ response.inferenceSource của Firebase AI Logic.
+ * Tasks: "image-analysis" (image → FoodResult → MealAnalysis), "ingredient-normalization" (text),
+ * "dish-pick" (text: pick a dish name from the list the web sends, see frontend/src/food/dishPick.ts),
+ * "receipt-read" (one receipt photo → text lines for POST /receipts/read-text, see frontend/src/hybrid/receiptNano.ts).
+ * Where it ran (execution local/cloud) comes from Firebase AI Logic's response.inferenceSource.
  */
 class NativeBridge(private val ctx: Context, private val web: WebView, private val allowed: Set<String>) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -55,7 +55,7 @@ class NativeBridge(private val ctx: Context, private val web: WebView, private v
     @JavascriptInterface
     fun run(id: String, task: String, payload: String) {
         scope.launch {
-            // Lớp chặn thứ hai sau shouldOverrideUrlLoading: trang hiện tại phải là của Mimi.
+            // Second guard after shouldOverrideUrlLoading: the current page must belong to Mimi.
             val url = withContext(Dispatchers.Main) { web.url }
             if (!Origins.isAllowed(url, allowed)) {
                 log.blocked(task, Origins.of(url))
@@ -78,7 +78,7 @@ class NativeBridge(private val ctx: Context, private val web: WebView, private v
         }
     }
 
-    /** Đăng nhập Google native (Credential Manager) → Google ID token cho web. Chỉ trang của Mimi. */
+    /** Native Google sign-in (Credential Manager) → Google ID token for the web. Mimi pages only. */
     @JavascriptInterface
     fun googleSignIn(id: String) {
         scope.launch {
@@ -99,7 +99,7 @@ class NativeBridge(private val ctx: Context, private val web: WebView, private v
         }
     }
 
-    /** Trạng thái Gemini Nano cho màn Scan Food (AVAILABLE / DOWNLOADABLE / DOWNLOADING / UNAVAILABLE). */
+    /** Gemini Nano status for the Scan Food screen (AVAILABLE / DOWNLOADABLE / DOWNLOADING / UNAVAILABLE). */
     @JavascriptInterface
     fun nanoStatus(id: String) {
         scope.launch {
@@ -109,7 +109,7 @@ class NativeBridge(private val ctx: Context, private val web: WebView, private v
         }
     }
 
-    /** Người dùng bấm "Tải về" ở Scan Food: tải Gemini Nano, báo tiến độ qua window.__mimiNanoProgress(pct). */
+    /** The user tapped "Download" on Scan Food: download Gemini Nano, report progress via window.__mimiNanoProgress(pct). */
     @JavascriptInterface
     fun nanoDownload(id: String) {
         scope.launch {
@@ -148,7 +148,7 @@ class NativeBridge(private val ctx: Context, private val web: WebView, private v
     private suspend fun analyze(payload: String): String {
         val obj = Json.parseToJsonElement(payload).jsonObject
         val data = obj["data"]?.jsonPrimitive?.content ?: error("No image data")
-        // S04 "Check again with Cloud": người dùng yêu cầu Cloud phân tích lại ảnh này.
+        // S04 "Check again with Cloud": the user asks the Cloud to re-analyze this photo.
         val cloud = obj["cloud"]?.jsonPrimitive?.content == "true"
         val bytes = Base64.decode(data, Base64.DEFAULT)
         val bitmap = Images.fromBytes(bytes) ?: error("This file is not a supported image.")
@@ -160,11 +160,11 @@ class NativeBridge(private val ctx: Context, private val web: WebView, private v
             throw e
         }
         log.outcome(outcome)
-        // Lần gọi cho ra kết quả cuối (Cloud nếu quality fallback thành công, ngược lại lần chính).
+        // The call that produced the final result (Cloud if quality fallback succeeded, otherwise the main call).
         val final = outcome.attempts.last { it.result != null && it.result == outcome.final }
         val meal = WebContract.toMealAnalysis(outcome.final) ?: error(WebContract.failureMessage(outcome.final))
         val extra = outcome.qualityFallbackReason?.let { " (on-device unsure: $it → Cloud)" } ?: ""
-        // Các lần gọi còn lại (vd. Nano chưa chắc chắn, hoặc Cloud lỗi khi fallback) để S05 hiện đủ.
+        // The other calls (e.g. Nano unsure, or Cloud failing during fallback) so S05 shows all of them.
         val earlier = outcome.attempts.filter { it !== final }.map { step("image-analysis", it, " · ${it.purpose}") }
         return json.encodeToString(
             WebContract.StepResult.serializer(WebContract.MealAnalysis.serializer()),
@@ -185,7 +185,7 @@ class NativeBridge(private val ctx: Context, private val web: WebView, private v
         )
     }
 
-    /** Chọn 1 món trong danh sách web đã lọc theo nguyên liệu (chỉ chữ). Trả số thứ tự, 0 = giữ tên AI. */
+    /** Pick 1 dish from the web's ingredient-filtered list (text only). Returns the index, 0 = keep the AI name. */
     private suspend fun pickDish(payload: String): String {
         val input = pickJson.decodeFromString(DishPick.Input.serializer(), payload)
         require(input.candidates.isNotEmpty()) { "No candidates" }
@@ -198,10 +198,10 @@ class NativeBridge(private val ctx: Context, private val web: WebView, private v
         )
     }
 
-    /** Một ảnh bill → một trang chữ. Lỗi thì web gửi ảnh lên server đọc như cũ. */
+    /** One receipt photo → one text page. On error the web uploads the photo for server reading as before. */
     private suspend fun readReceipt(payload: String): String {
         val data = Json.parseToJsonElement(payload).jsonObject["data"]?.jsonPrimitive?.content ?: error("No image data")
-        // Giới hạn trước khi giải mã: ảnh web gửi sang đã thu về 1536 px (khoảng vài trăm KB).
+        // Limit before decoding: images from the web are already downscaled to 1536 px (a few hundred KB).
         if (data.length > MAX_RECEIPT_BASE64) error("Image too large")
         val bitmap = Images.fromBytes(Base64.decode(data, Base64.DEFAULT), Images.RECEIPT_MAX_SIDE)
             ?: error("This file is not a supported image.")
@@ -221,7 +221,7 @@ class NativeBridge(private val ctx: Context, private val web: WebView, private v
     companion object {
         private const val MAX_RECEIPT_BASE64 = 8 * 1024 * 1024
 
-        /** Cài trước khi trang chạy; nếu MimiAndroid chưa có thì không cài (trình duyệt thường). */
+        /** Installed before the page runs; not installed if MimiAndroid is missing (regular browser). */
         const val SHIM = """
 (function(){
   if (window.mimiNativeAI || !window.MimiAndroid) return;

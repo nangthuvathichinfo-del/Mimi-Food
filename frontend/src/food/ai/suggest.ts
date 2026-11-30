@@ -1,7 +1,7 @@
 /**
- * What Should I Eat Today? (roadmap Stage 10). Ngữ cảnh nhẹ: câu hỏi + profile (mục tiêu, sở thích, món tránh)
- * + vài bữa gần đây → Firebase AI Logic (Nano khi có, không thì Cloud) → tối đa 3 gợi ý.
- * AI chỉ gợi ý món và nguyên liệu chính; dinh dưỡng (nếu người dùng muốn xem) vẫn do USDA + code tính.
+ * What Should I Eat Today? (roadmap Stage 10). Light context: question + profile (goals, preferences, foods to avoid)
+ * + a few recent meals → Firebase AI Logic (Nano when available, else Cloud) → up to 3 suggestions.
+ * AI only suggests dishes and main ingredients; nutrition (if the user wants it) is still computed by USDA + code.
  */
 import { canonicalDishName, dishKey } from "../dishName";
 
@@ -34,7 +34,7 @@ export type SuggestContext = {
   goal: string;
   preferences: string[];
   avoid: string[];
-  recentMeals: string[]; // tên món gần đây, mới trước
+  recentMeals: string[]; // recent dish names, newest first
 };
 
 export function suggestPrompt(c: SuggestContext): string {
@@ -59,7 +59,7 @@ export function suggestPrompt(c: SuggestContext): string {
 
 const str = (v: unknown, max: number) => (typeof v === "string" ? v.trim().replace(/\s+/g, " ").slice(0, max) : "");
 
-/** Đọc + làm sạch; bỏ gợi ý chứa món cần tránh (kiểm tra lại bằng code, không tin hoàn toàn vào model). */
+/** Parse + clean; drop suggestions containing foods to avoid (re-checked in code, the model is not fully trusted). */
 export function parseSuggestions(j: unknown, avoid: string[]): MealSuggestion[] {
   const list = Array.isArray((j as { suggestions?: unknown })?.suggestions) ? (j as { suggestions: unknown[] }).suggestions : [];
   const bad = avoid.map((a) => a.trim().toLowerCase()).filter(Boolean);

@@ -7,8 +7,8 @@ import com.google.firebase.ai.annotations.Guide
 import kotlinx.serialization.Serializable
 
 /**
- * Tác vụ chữ "ingredient-normalization" của Mimi web (pipeline.ts): tên nguyên liệu → tên tìm USDA
- * + raw/cooked. Nhẹ, chạy tốt trên Gemini Nano. Cùng schema cho Nano và Cloud.
+ * Mimi web's "ingredient-normalization" text task (pipeline.ts): ingredient name → USDA search name
+ * + raw/cooked. Lightweight, runs well on Gemini Nano. Same schema for Nano and Cloud.
  */
 @Serializable
 enum class PreparationState { raw, cooked, unknown }

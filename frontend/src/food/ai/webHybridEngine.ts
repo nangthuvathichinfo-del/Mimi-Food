@@ -1,9 +1,9 @@
 /**
  * Engine web: Firebase AI Logic Hybrid Inference.
- * - Google Chrome desktop có Gemini Nano: PREFER_ON_DEVICE (chạy trên máy, không được thì cloud).
- * - Trình duyệt khác (Safari/iPhone, Edge, Chromium...): ONLY_IN_CLOUD. Chromium có Prompt API giả
- *   chỉ lặp lại câu hỏi, nên không bao giờ dùng on-device ngoài Google Chrome.
- * Nơi chạy ghi theo response.inferenceSource của SDK, không tự đoán.
+ * - Google Chrome desktop with Gemini Nano: PREFER_ON_DEVICE (runs on device, otherwise cloud).
+ * - Other browsers (Safari/iPhone, Edge, Chromium...): ONLY_IN_CLOUD. Chromium has a fake Prompt API
+ *   that only echoes the prompt, so on-device is never used outside Google Chrome.
+ * Where a step ran is recorded from the SDK's response.inferenceSource, never guessed.
  */
 import type { GenerativeModel } from "firebase/ai";
 import { CLOUD_MODEL, InferenceMode, createHybridModel, imagePart, runHybrid, type HybridResult } from "../../hybrid/hybridModel";
@@ -49,7 +49,7 @@ let suggestModel: GenerativeModel | null = null;
 let pickModel: GenerativeModel | null = null;
 let cloudPickModel: GenerativeModel | null = null;
 const models = () => {
-  // FoodResult v1 + prompt food-v2: cùng hợp đồng với app Android (foodResult.ts).
+  // FoodResult v1 + prompt food-v2: same contract as the Android app (foodResult.ts).
   analysisModel ??= createHybridModel({ mode: mode(), image: true, jsonSchema: FOOD_RESULT_SCHEMA });
   cloudAnalysisModel ??= createHybridModel({ mode: InferenceMode.ONLY_IN_CLOUD, image: true, jsonSchema: FOOD_RESULT_SCHEMA });
   normalizeModel ??= createHybridModel({ mode: mode(), system: NORMALIZE_SYSTEM, jsonSchema: NORMALIZE_SCHEMA });
@@ -57,24 +57,24 @@ const models = () => {
   return { analysisModel, cloudAnalysisModel, normalizeModel, cloudNormalizeModel };
 };
 
-/** Chờ Nano nạp tối đa chừng này rồi đi tiếp; Chrome vẫn tải tiếp ở nền, các bước chạy Cloud cho tới khi Nano sẵn sàng. */
+/** Wait at most this long for Nano to load, then continue; Chrome keeps downloading in the background and steps use the Cloud until Nano is ready. */
 export const PREPARE_WAIT_MS = 3_000;
 let nanoInit: Promise<boolean> | null = null;
 
 /**
- * Gọi khi người dùng bấm (cử chỉ người dùng): Chrome tải / nạp Gemini Nano. Không có Nano thì bỏ qua.
- * Không bao giờ chặn quá PREPARE_WAIT_MS: trên máy chưa tải model (hoặc không đủ cấu hình) lời gọi này có thể chờ rất lâu.
+ * Called on a user tap (user gesture): Chrome downloads / loads Gemini Nano. Skipped when Nano is not available.
+ * Never blocks longer than PREPARE_WAIT_MS: on a device without the model (or too weak) this call can wait a very long time.
  */
 export async function prepareOnDevice(onProgress?: (p: number) => void, waitMs = PREPARE_WAIT_MS): Promise<void> {
   if (!isGoogleChrome()) return;
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    // Một lần nạp dùng chung cho cả trang (mở S02, chọn ảnh, bấm Phân tích); lỗi thì lần sau thử lại.
+    // One load shared by the whole page (opening S02, picking a photo, tapping Analyze); on error, try again next time.
     nanoInit ??= models().analysisModel.initializeDeviceModel(onProgress).then(() => true, () => { nanoInit = null; return false; });
     const init = nanoInit;
     await Promise.race([init, new Promise<void>((r) => { timer = setTimeout(r, waitMs); })]);
   } catch {
-    /* không tải được: các bước sẽ chạy cloud */
+    /* could not load: steps will run in the cloud */
   } finally {
     clearTimeout(timer);
   }
@@ -94,7 +94,7 @@ function step(task: InferenceStep["task"], r: HybridResult | null, ms: number, e
   };
 }
 
-/** message: câu dễ hiểu cho người dùng; chi tiết kỹ thuật giữ trong step.error. */
+/** message: plain-language text for the user; technical details stay in step.error. */
 export class StepError extends Error {
   constructor(public step: InferenceStep, cause: unknown, public earlierSteps: InferenceStep[] = []) {
     super(friendlyAIError(cause));
@@ -124,11 +124,11 @@ export function parseNormalized(j: unknown, n: number): Normalized {
   });
 }
 
-/** Cloud treo thì S03 không quay mãi (Stage 13: Gemini Cloud timeout). */
+/** If the Cloud hangs, S03 does not spin forever (Stage 13: Gemini Cloud timeout). */
 export const AI_TIMEOUT_MS = 45_000;
-/** Chuẩn hóa tên là tác vụ chữ ngắn: trên máy quá chừng này thì chuyển Cloud thay vì chờ đủ 45 giây. */
+/** Name normalization is a short text task: on device beyond this, switch to the Cloud instead of waiting the full 45 seconds. */
 export const NORMALIZE_ON_DEVICE_MS = 20_000;
-/** Chọn tên món chỉ là phần thêm: Cloud quá chừng này thì giữ tên của bước ảnh. */
+/** Dish-name picking is optional: if the Cloud takes longer than this, keep the name from the image step. */
 export const PICK_TIMEOUT_MS = 15_000;
 function withTimeout<T>(p: Promise<T>, ms = AI_TIMEOUT_MS): Promise<T> {
   return new Promise((resolve, reject) => {
@@ -144,11 +144,11 @@ async function callFood(model: GenerativeModel, image: Blob, prompt = FOOD_PROMP
 }
 
 /**
- * Quy trình quét ảnh (thống nhất với app Android):
- * - Không có Gemini Nano (không phải Google Chrome desktop, hoặc Nano chưa sẵn sàng): SDK gửi thẳng lên Gemini Cloud.
- * - Có Nano: Nano xử lý trước. Nếu Nano lỗi, hoặc kết quả không dùng được (không phải đồ ăn / UNKNOWN /
- *   cần xác nhận / không có nguyên liệu) mà đang có mạng, thì gửi ảnh lên Gemini Cloud.
- * Mọi lần gọi đều ghi vào S05 (earlierSteps) để thấy rõ đường đi.
+ * Image scan flow (same as the Android app):
+ * - No Gemini Nano (not Google Chrome desktop, or Nano not ready): the SDK sends straight to Gemini Cloud.
+ * - With Nano: Nano goes first. If Nano fails, or the result is unusable (not food / UNKNOWN /
+ *   needs confirmation / no ingredients) while online, the photo is sent to Gemini Cloud.
+ * Every call is recorded on S05 (earlierSteps) so the path is visible.
  */
 export async function analyzeFood(image: Blob): Promise<StepResult<MealAnalysis>> {
   const t0 = performance.now();
@@ -157,7 +157,7 @@ export async function analyzeFood(image: Blob): Promise<StepResult<MealAnalysis>
   const askCloud = async (why: string, draft?: FoodResult) => {
     const t1 = performance.now();
     try {
-      // Có bản nháp của Nano thì Cloud sửa bản nháp đó thay vì phân tích lại từ đầu.
+      // If there is a Nano draft, the Cloud corrects that draft instead of analyzing from scratch.
       return await callFood(models().cloudAnalysisModel, image, draft ? verifyPrompt({ dishName: draft.dishName, ingredients: draft.visibleIngredients }) : FOOD_PROMPT);
     } catch (e) {
       throw new StepError(step("image-analysis", null, Math.round(performance.now() - t1), e, ` · Cloud after on-device ${why}`), e, earlierSteps);
@@ -170,7 +170,7 @@ export async function analyzeFood(image: Blob): Promise<StepResult<MealAnalysis>
   } catch (e) {
     const st = step("image-analysis", null, Math.round(performance.now() - t0), e);
     if (!canEscalate()) throw new StepError(st, e);
-    // Nano không xử lý được ảnh này: chuyển lên Cloud.
+    // Nano could not handle this photo: move to the Cloud.
     earlierSteps.push({ ...st, provider: st.provider + " · on-device failed, asking Cloud" });
     const used = await askCloud("error");
     return finish(used, earlierSteps, " · after on-device error");
@@ -178,12 +178,12 @@ export async function analyzeFood(image: Blob): Promise<StepResult<MealAnalysis>
 
   const reason = qualityReason(first.food) ?? (toMealAnalysis(first.food) ? null : "NO_INGREDIENTS");
   if (reason && first.r.source === "ON_DEVICE" && navigator.onLine) {
-    // Nano chạy nhưng kết quả chưa dùng được: ghi lại rồi hỏi Cloud.
+    // Nano ran but the result is not usable yet: record it, then ask the Cloud.
     earlierSteps.push(step("image-analysis", first.r, first.r.ms, undefined, ` · result unusable (${reason}), asking Cloud`));
     try {
       return finish(await askCloud("unsure", first.food), earlierSteps, " · Cloud reviewed on-device draft");
     } catch (e) {
-      // Cloud lỗi: dùng kết quả Nano nếu còn dùng được (S04 vẫn hỏi người dùng xác nhận).
+      // Cloud failed: use Nano's result if still usable (S04 still asks the user to confirm).
       if (!(e instanceof StepError) || !toMealAnalysis(first.food)) throw e;
       earlierSteps.push(e.step);
     }
@@ -191,7 +191,7 @@ export async function analyzeFood(image: Blob): Promise<StepResult<MealAnalysis>
   return finish(first, earlierSteps, "");
 }
 
-/** S04 "Ask Cloud to double-check": chỉ Gemini Cloud; có bản nháp của Nano thì Cloud sửa bản nháp đó. */
+/** S04 "Ask Cloud to double-check": Gemini Cloud only; if there is a Nano draft, the Cloud corrects it. */
 export async function analyzeFoodCloud(image: Blob, draft?: AnalyzeOpts["draft"]): Promise<StepResult<MealAnalysis>> {
   const t0 = performance.now();
   try {
@@ -209,7 +209,7 @@ function finish(used: { r: HybridResult; food: FoodResult }, earlierSteps: Infer
   return { value, step: st, earlierSteps };
 }
 
-/** What Should I Eat Today?: tác vụ chữ, Nano khi có (Chrome PC), không thì Cloud. */
+/** What Should I Eat Today?: text task, Nano when available (Chrome on PC), else Cloud. */
 export function suggestMealsHybrid(prompt: string, avoid: string[]): Promise<StepResult<MealSuggestion[]>> {
   suggestModel ??= createHybridModel({ mode: mode(), jsonSchema: SUGGEST_SCHEMA });
   return run("meal-suggestion", suggestModel, prompt, (j) => {
@@ -225,8 +225,8 @@ export const webHybridEngine: FoodAIEngine = {
   async normalizeIngredients(names) {
     const prompt = "Ingredients:\n" + names.map((n, i) => `${i + 1}. ${n}`).join("\n");
     const parse = (j: unknown) => parseNormalized(j, names.length);
-    // Quyết định 23/11: có mạng thì chuẩn hóa tên bằng Gemini Cloud (1–2 giây; Nano chạy CPU trên PC mất 45 giây+).
-    // Nano chỉ dùng cho bước ảnh. Mất mạng mà có Nano thì vẫn chạy trên máy.
+    // Decision 23/11: when online, normalize names with Gemini Cloud (1–2 s; Nano on a PC CPU takes 45 s+).
+    // Nano is used only for the image step. Offline with Nano available, it still runs on device.
     if (navigator.onLine || mode() !== InferenceMode.PREFER_ON_DEVICE) return run("ingredient-normalization", models().cloudNormalizeModel, prompt, parse);
     return run("ingredient-normalization", models().normalizeModel, prompt, parse, NORMALIZE_ON_DEVICE_MS);
   },
@@ -237,7 +237,7 @@ export const webHybridEngine: FoodAIEngine = {
       if (!Number.isInteger(n) || n < 0 || n > input.candidates.length) throw new Error(`Dish choice out of range: ${String(n)}`);
       return n;
     };
-    // Cùng chỗ chạy với chuẩn hóa: có mạng thì Cloud (nhanh), mất mạng mà có Nano thì chạy trên máy.
+    // Runs where normalization runs: Cloud when online (fast), on device when offline and Nano is available.
     if (navigator.onLine || mode() !== InferenceMode.PREFER_ON_DEVICE) {
       cloudPickModel ??= createHybridModel({ mode: InferenceMode.ONLY_IN_CLOUD, jsonSchema: DISH_PICK_SCHEMA });
       return run("dish-pick", cloudPickModel, prompt, parse, PICK_TIMEOUT_MS);

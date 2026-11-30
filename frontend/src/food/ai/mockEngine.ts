@@ -1,6 +1,6 @@
 /**
- * Engine GIẢ cho bản thử dữ liệu mẫu (VITE_API_MODE=mock) và test giao diện.
- * Mọi bước ghi execution "mock"; giao diện hiện "Demo data", không bao giờ hiện On-device.
+ * FAKE engine for the sample-data build (VITE_API_MODE=mock) and UI tests.
+ * Every step records execution "mock"; the UI shows "Demo data" and never shows On-device.
  */
 import type { InferenceStep } from "../types";
 import type { FoodAIEngine } from "./engine";
@@ -30,7 +30,7 @@ export const mockEngine: FoodAIEngine = {
     return { value: names.map((n) => ({ searchName: n.toLowerCase(), preparationState: "unknown" as const })), step: mockStep("ingredient-normalization") };
   },
   async pickDish() {
-    // Bản demo không có AI: giữ tên của bước ảnh.
+    // The demo build has no AI: keep the name from the image step.
     return { value: 0, step: mockStep("dish-pick") };
   },
 };

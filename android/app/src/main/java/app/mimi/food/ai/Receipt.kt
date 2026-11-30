@@ -8,9 +8,9 @@ import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 
 /**
- * Mimi Scan Receipt trên Android: Nano (AICore) hoặc Cloud đọc ảnh bill ra các dòng chữ, cùng nội dung với
- * bản web (frontend/src/hybrid/receiptNano.ts). Web nhận lại chữ rồi gửi POST /receipts/read-text như trên PC;
- * xếp nhóm, kiểm tra, quy đổi tiền vẫn ở server.
+ * Mimi Scan Receipt on Android: Nano (AICore) or the Cloud reads the receipt photo into text lines, same content as
+ * the web version (frontend/src/hybrid/receiptNano.ts). The web takes the text and sends POST /receipts/read-text as on PC;
+ * categorizing, checks and currency conversion stay on the server.
  */
 @Serializable
 @Generable(description = "One item line copied from a shopping receipt")
@@ -46,7 +46,7 @@ data class ReceiptRead(
     companion object
 }
 
-/** Một trang đã kiểm tra, đúng dạng TextPage của web và server (snake_case). */
+/** One checked page, in the same TextPage shape as the web and server (snake_case). */
 @Serializable
 data class TextLine(
     @SerialName("raw_name") val rawName: String,
@@ -64,7 +64,7 @@ data class TextPage(
     val lines: List<TextLine>,
 )
 
-/** Kiểm tra sơ bộ bản đọc (server kiểm tra lại). Giống parseNanoPage bên web: sai thì ném lỗi để hỏi Cloud. */
+/** Quick check of the reading (the server checks again). Same as parseNanoPage on the web: throws on failure to ask the Cloud. */
 object ReceiptText {
     const val PROMPT_VERSION = "receipt-v1"
     const val MAX_LINES = 80
@@ -82,8 +82,8 @@ object ReceiptText {
         "Also give store, purchasedOn (YYYY-MM-DD, empty if not printed), currency (ISO 4217, VND if unsure) and totalPrinted (empty if none)."
 
     /**
-     * Lượt đọc chính (Nano trước) trả về chữ JSON thay vì structured output, để khi Nano chạm giới hạn token
-     * mà bill còn dòng thì vẫn giữ được các dòng đã đọc xong (bạn chốt 29/11: báo bill bị cắt, chỉ gửi phần đã đọc).
+     * The main pass (Nano first) returns JSON text instead of structured output, so when Nano hits the token limit
+     * while the receipt still has lines, the finished lines are kept (decided 29/11: report the receipt as cut, send only what was read).
      */
     val TEXT_PROMPT = PROMPT + " Reply with JSON only, no other text, with the keys in this order: " +
         "{\"readable\":true,\"store\":\"\",\"purchasedOn\":\"\",\"currency\":\"\",\"totalPrinted\":\"\"," +
@@ -99,8 +99,8 @@ object ReceiptText {
     }
 
     /**
-     * Đọc chữ JSON của model. JSON đủ: kiểm tra như parse(). JSON bị cắt ngang (chạm giới hạn token) và
-     * allowCut: giữ các dòng đã đóng ngoặc đủ, cut = true. Còn lại ném lỗi để hỏi Cloud.
+     * Parse the model's JSON text. Complete JSON: checked like parse(). JSON cut mid-way (token limit hit) with
+     * allowCut: keep the lines whose braces closed, cut = true. Otherwise throw to ask the Cloud.
      */
     fun parseText(text: String, allowCut: Boolean): TextRead {
         val body = text.trim().removePrefix("```json").removePrefix("```").removeSuffix("```").trim()
@@ -145,11 +145,11 @@ object ReceiptText {
     }
 }
 
-/** Kết quả trả về web qua cầu nối cho tác vụ "receipt-read": một trang + nơi chạy thật theo SDK. */
+/** Result returned to the web through the bridge for the "receipt-read" task: one page + where it really ran per the SDK. */
 @Serializable
 data class ReceiptBridgeResult(val page: TextPage, val source: String, val cut: Boolean = false)
 
-/** Một trang đọc từ chữ; cut = Nano chạm giới hạn chữ trả về, các dòng sau chưa đọc. */
+/** One page read from text; cut = Nano hit its output limit, later lines were not read. */
 data class TextRead(val page: TextPage, val cut: Boolean)
 
 @Serializable
