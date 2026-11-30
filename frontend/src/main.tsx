@@ -42,6 +42,9 @@ window.addEventListener("vite:preloadError", (e) => {
   if (on) document.documentElement.dataset.ui = "v2";
 })();
 
+// App Android: kiểm tra Gemini Nano ngay khi mở app, có thể tải thì yêu cầu tải luôn (food/nanoEarly.ts).
+if ((globalThis as { mimiNativeAI?: unknown }).mimiNativeAI) void import("./food/nanoEarly").then((m) => m.startNanoEarly());
+
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <App />

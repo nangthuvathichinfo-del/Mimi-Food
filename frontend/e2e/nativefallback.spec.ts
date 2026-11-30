@@ -75,3 +75,31 @@ test("App Android: mất mạng, không có Nano thì báo ngay thay vì quay m�
   expect(calls).toEqual([]);
   await context.setOffline(false);
 });
+
+// 30/11: mở app là kiểm tra Gemini Nano và yêu cầu Android tải luôn, chưa cần vào Scan Food.
+test("App Android: mở app là yêu cầu tải Gemini Nano, Scan Food hiện tiến độ", async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = window as unknown as Record<string, unknown>;
+    w.__downloads = 0;
+    w.mimiNativeAI = {
+      run: () => new Promise(() => {}),
+      info: () => ({ platform: "android", mode: "PREFER_ON_DEVICE", device: "test", app: "0.7" }),
+      nanoStatus: () => Promise.resolve("DOWNLOADABLE"),
+      nanoDownload: (onProgress: (p: number) => void) => {
+        w.__downloads = (w.__downloads as number) + 1;
+        setTimeout(() => onProgress(42), 50);
+        return new Promise(() => {}); // tải chưa xong
+      },
+    };
+  });
+  await page.goto("/?ui=vi");
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __downloads: number }).__downloads)).toBe(1);
+  await page.locator("input[type=email]").fill("lan@gmail.com");
+  await page.locator("input").nth(1).fill("Lan");
+  await page.getByRole("button", { name: "Nhận link đăng nhập" }).click();
+  await page.getByText("Mở link (bản thử)").click();
+  await page.getByText("QUÉT", { exact: true }).click();
+  await page.getByRole("link", { name: /^Quét món ăn/ }).click();
+  await expect(page.locator(".food__nano")).toContainText("42");
+  expect(await page.evaluate(() => (window as unknown as { __downloads: number }).__downloads)).toBe(1);
+});
