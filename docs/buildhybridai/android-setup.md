@@ -8,7 +8,7 @@ GitHub Actions (workflow **Android**).
 
 1. On an Android phone (Android 8.0 or later), download the APK from the
    [latest release](https://github.com/nangthuvathichinfo-del/Mimi-Food/releases/latest)
-   (file `mimi-food-android-v0.6.apk` or newer).
+   (file `mimi-food-android-v0.7.apk` or newer).
 2. Open the file and allow installing from your browser if asked. On Samsung phones, if the install is blocked, turn off
    **Settings > Security and privacy > Auto Blocker** while installing.
 3. Open **Mimi AI**, tap **Judge / tester sign-in** and enter the tester account from the Devpost testing instructions.

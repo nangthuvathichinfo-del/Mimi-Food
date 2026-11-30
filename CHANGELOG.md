@@ -7,6 +7,11 @@ pre-existing Mimi (PayPal competition era).
 
 ---
 
+## 2026-11-30 · Android APK 0.7
+
+- `versionCode` 7, `versionName` 2.3-hybrid-0.7. Contains prompt food-v4 with the meal-time guard, and the `dish-pick` bridge task from PR #19.
+- Install over 0.6 (same signing key, sign-in and data kept). Release tag `android-v0.7`.
+
 ## 2026-11-30 · Dish name from the approved FNDDS list, matched by visible ingredients (web + Android)
 
 - Rule (30/11): the dish name only needs to be roughly right. Nutrition still comes from USDA per ingredient, and the Review screen is unchanged.

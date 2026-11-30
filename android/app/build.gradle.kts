@@ -20,8 +20,8 @@ android {
         applicationId = "app.mimi.food"
         minSdk = 26 // firebase-ai-ondevice (ML Kit Prompt API) cần API 26+
         targetSdk = 36
-        versionCode = 6
-        versionName = "2.3-hybrid-0.6"
+        versionCode = 7
+        versionName = "2.3-hybrid-0.7"
         buildConfigField("boolean", "HAS_FIREBASE_CONFIG", hasFirebaseConfig.toString())
         // Để trống: mở Mimi web đóng gói trong APK (dữ liệu mẫu). Đặt MIMI_WEB_URL khi build để mở bản deploy live.
         buildConfigField("String", "WEB_URL", "\"" + (System.getenv("MIMI_WEB_URL") ?: "") + "\"")
