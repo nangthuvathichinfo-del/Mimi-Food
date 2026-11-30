@@ -18,6 +18,8 @@ const en = {
     badType: "This file is not a photo Mimi can read. Use a JPEG, PNG or WebP image.",
     tooBig: "This photo is too large (over 15 MB). Choose a smaller one.",
     readFail: "Mimi couldn't open this photo. Try another one.",
+    camHint: "Fit the whole plate in the frame, in good light.", camClose: "Close camera", shutter: "Take photo",
+    camFailed: "The camera isn't available in the app.", camSystem: "Open phone camera", library: "Photo library",
   },
   stages: {
     preparing: "Preparing photo", analyzing: "Analyzing image", normalizing: "Matching ingredient names",
@@ -100,6 +102,8 @@ const vi: typeof en = {
     badType: "Tệp này không phải ảnh Mimi đọc được. Dùng ảnh JPEG, PNG hoặc WebP.",
     tooBig: "Ảnh quá lớn (trên 15 MB). Chọn ảnh nhỏ hơn.",
     readFail: "Mimi không mở được ảnh này. Thử ảnh khác.",
+    camHint: "Đưa cả đĩa vào khung, chỗ đủ sáng.", camClose: "Đóng camera", shutter: "Chụp ảnh",
+    camFailed: "Chưa mở được camera trong app.", camSystem: "Mở camera của máy", library: "Thư viện ảnh",
   },
   stages: {
     preparing: "Chuẩn bị ảnh", analyzing: "Phân tích ảnh", normalizing: "Chuẩn hóa tên nguyên liệu",

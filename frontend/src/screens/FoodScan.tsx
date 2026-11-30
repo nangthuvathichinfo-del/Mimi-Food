@@ -8,7 +8,8 @@ import { Link, useNavigate } from "react-router-dom";
 import { Camera, Check, ChevronRight, ChevronUp, Cpu, Cloud, History, ImagePlus, Loader2, Pencil, Plus, Receipt, Trash2, Utensils, X } from "lucide-react";
 import { MainFrame, TopBar } from "../components/AppShell";
 import { ft } from "../i18n/food";
-import { compressReceiptImage } from "../lib/image";
+import { compressReceiptImage, grabFrame } from "../lib/image";
+import { SYSTEM_CAMERA, useCamera } from "../lib/camera";
 import { useAuth } from "../lib/auth";
 import { analyzeMeal, AnalysisError, manualRow, type ReviewRow, type Stage } from "../food/pipeline";
 import { prepareOnDevice } from "../food/ai/webHybridEngine";
@@ -297,8 +298,19 @@ function Pick({ photo, notice, onFile, onAnalyze, device, onRecheck }: {
 }) {
   const cam = useRef<HTMLInputElement>(null);
   const lib = useRef<HTMLInputElement>(null);
+  const [shooting, setShooting] = useState(false);
+  // Giống Mimi Scan Receipt: mở camera ngay trong app (getUserMedia). iPhone dùng camera của máy.
+  const take = () => (SYSTEM_CAMERA ? cam.current?.click() : setShooting(true));
   return (
     <>
+      {shooting && (
+        <FoodCamera
+          onShot={(f) => { setShooting(false); onFile(f); }}
+          onClose={() => setShooting(false)}
+          onLibrary={() => { setShooting(false); lib.current?.click(); }}
+          onSystem={() => { setShooting(false); cam.current?.click(); }}
+        />
+      )}
       <h2 className="food__h">{ft.pick.heading}</h2>
       <p className="food__sub">{ft.pick.sub}</p>
       <div className="food__preview">{photo ? <img src={photo} alt="" /> : <Camera size={48} aria-hidden />}</div>
@@ -312,7 +324,7 @@ function Pick({ photo, notice, onFile, onAnalyze, device, onRecheck }: {
         </div>
       ) : (
         <div className="food__actions">
-          <button type="button" className="btn btn--primary btn--block btn--lg" onClick={() => cam.current?.click()}><Camera size={20} aria-hidden /> {ft.pick.take}</button>
+          <button type="button" className="btn btn--primary btn--block btn--lg" onClick={take}><Camera size={20} aria-hidden /> {ft.pick.take}</button>
           <button type="button" className="btn btn--outline btn--block btn--lg" onClick={() => lib.current?.click()}><ImagePlus size={20} aria-hidden /> {ft.pick.gallery}</button>
         </div>
       )}
@@ -320,6 +332,59 @@ function Pick({ photo, notice, onFile, onAnalyze, device, onRecheck }: {
       {"mimiNativeAI" in window ? <NativeNano /> : <DeviceLine device={device} onRecheck={onRecheck} />}
       <p className="food__privacy">{"mimiNativeAI" in window ? ft.pick.privacyApp : ft.pick.privacy}</p>
     </>
+  );
+}
+
+/**
+ * Camera trong app cho Mimi Scan Food, cùng kiểu màn quét của Mimi Scan Receipt (nền tối, nút chụp tròn).
+ * Luồng camera mở khi vào màn này và tắt khi chụp xong hoặc đóng. Ảnh chụp đi qua onFile như ảnh thư viện
+ * (kiểm tra loại tệp, nén, bỏ EXIF ngay trên máy). Không mở được camera thì cho chọn thư viện hoặc camera của máy.
+ */
+function FoodCamera({ onShot, onClose, onLibrary, onSystem }: { onShot: (f: File) => void; onClose: () => void; onLibrary: () => void; onSystem: () => void }) {
+  const { stream, failed } = useCamera();
+  const video = useRef<HTMLVideoElement>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    const v = video.current;
+    if (v && stream && v.srcObject !== stream) {
+      v.srcObject = stream;
+      v.play().catch(() => {});
+    }
+  });
+  async function shoot() {
+    if (busy) return;
+    if (!video.current || !stream || !video.current.videoWidth) return;
+    setBusy(true);
+    try {
+      const blob = await grabFrame(video.current);
+      onShot(new File([blob], "meal.jpg", { type: blob.type || "image/jpeg" }));
+    } catch {
+      setBusy(false);
+    }
+  }
+  return (
+    <main className="scan" role="dialog" aria-modal="true" aria-label={ft.pick.title}>
+      <div className="scan__top">
+        <button type="button" className="icon-btn" aria-label={ft.pick.camClose} onClick={onClose}><X size={26} aria-hidden /></button>
+      </div>
+      <div className="scan__view">
+        {!failed ? (
+          <video ref={video} autoPlay playsInline muted aria-label={ft.pick.title} />
+        ) : (
+          <div className="scan__fallback">
+            <p>{ft.pick.camFailed}</p>
+            <button type="button" className="btn btn--primary" onClick={onLibrary}><ImagePlus size={20} aria-hidden /> {ft.pick.gallery}</button>
+            <button type="button" className="btn btn--quiet" onClick={onSystem}><Camera size={20} aria-hidden /> {ft.pick.camSystem}</button>
+          </div>
+        )}
+      </div>
+      <p className="scan__hint">{busy ? <Loader2 size={14} className="spin" aria-hidden /> : null} {ft.pick.camHint}</p>
+      <div className="scan__controls">
+        <button type="button" className="btn btn--quiet scan__lib" onClick={onLibrary}><ImagePlus size={20} aria-hidden /> {ft.pick.library}</button>
+        <button type="button" className="shutter" aria-label={ft.pick.shutter} onClick={failed ? onSystem : shoot} disabled={busy || (!failed && !stream)} />
+        <span />
+      </div>
+    </main>
   );
 }
 
