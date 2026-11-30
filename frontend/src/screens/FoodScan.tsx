@@ -9,6 +9,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { Camera, Check, ChevronRight, ChevronUp, Cpu, Cloud, History, ImagePlus, Loader2, Pencil, Plus, Receipt, Trash2, Utensils, X } from "lucide-react";
 import { MainFrame, TopBar } from "../components/AppShell";
 import { ft } from "../i18n/food";
+import { OfflineError } from "../api/client";
 import { downloadNano, nanoState, startNanoEarly, subscribeNano } from "../food/nanoEarly";
 import { APP_CHECK_FALLBACK_EVENT, isAppCheckFallbackStep } from "../food/ai/nativeEngine";
 import { compressReceiptImage, grabFrame } from "../lib/image";
@@ -150,7 +151,7 @@ export function FoodScan() {
       setPhase({ k: "result", calc, at: new Date().toISOString() });
       sendFeedback();
     } catch (e) {
-      setNotice(e instanceof Error ? e.message : String(e));
+      setNotice(e instanceof OfflineError ? ft.review.offlineCalc : e instanceof Error ? e.message : String(e));
     } finally {
       setBusy(false);
     }
@@ -456,7 +457,7 @@ function Review({ detected, dish, setDish, alts, rows, setRows, steps, busy, not
       const out = await searchFoods(r.searchName || r.displayName, r.preparationState);
       patch(r.id, { candidates: out.candidates, fdc: out.candidates[0], matchError: out.candidates.length ? undefined : ft.review.noMatch });
     } catch (e) {
-      patch(r.id, { candidates: [], fdc: undefined, matchError: e instanceof Error ? e.message : String(e) });
+      patch(r.id, { candidates: [], fdc: undefined, matchError: e instanceof OfflineError ? ft.review.offlineMatch : e instanceof Error ? e.message : String(e) });
     }
   }
   return (
