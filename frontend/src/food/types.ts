@@ -7,7 +7,7 @@
 export type Execution = "local" | "cloud" | "mock" | "unknown"; // unknown: bước lỗi trước khi SDK báo nguồn
 
 export type InferenceStep = {
-  task: "image-analysis" | "ingredient-normalization" | "meal-suggestion";
+  task: "image-analysis" | "ingredient-normalization" | "dish-pick" | "meal-suggestion";
   provider: string; // ví dụ "Firebase AI Logic · Chrome Prompt API (Gemini Nano)"
   model: string;
   execution: Execution;

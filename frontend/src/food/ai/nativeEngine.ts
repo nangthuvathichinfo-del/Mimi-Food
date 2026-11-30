@@ -18,5 +18,7 @@ export function nativeEngine(bridge: { run(task: string, payload: string): Promi
     name: "native",
     analyzeMealImage: async (image, opts) => call<MealAnalysis>("image-analysis", { mimeType: image.type || "image/jpeg", data: await blobToBase64(image), ...(opts?.cloudOnly ? { cloud: true } : {}), ...(opts?.draft ? { draft: opts.draft } : {}) }),
     normalizeIngredients: (names) => call<Normalized>("ingredient-normalization", { names }),
+    // App Android dựng cùng prompt dish-pick-v1 (DishPick.kt) và trả {value: số món}.
+    pickDish: (input) => call<number>("dish-pick", input),
   };
 }

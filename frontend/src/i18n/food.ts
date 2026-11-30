@@ -42,7 +42,7 @@ const en = {
     unmatched: "not counted (no USDA match)",
   },
   exec: { local: "On-device", cloud: "Cloud", mock: "Demo data", unknown: "Not run" } as Record<string, string>,
-  task: { "image-analysis": "Image analysis", "ingredient-normalization": "Ingredient normalization", "meal-suggestion": "Meal suggestion" } as Record<string, string>,
+  task: { "image-analysis": "Image analysis", "ingredient-normalization": "Ingredient normalization", "dish-pick": "Dish name from list", "meal-suggestion": "Meal suggestion" } as Record<string, string>,
   ideas: {
     title: "What should I eat today?", sub: "Five American meals picked by Mimi, with ingredients, steps and estimated nutrition from USDA.",
     picks: "Mimi's picks", minutes: (n: number) => `${n} min`, serving: "1 serving", recipe: "Ingredients & steps",
@@ -124,7 +124,7 @@ const vi: typeof en = {
     unmatched: "không tính (chưa ghép USDA)",
   },
   exec: { local: "Trên máy", cloud: "Cloud", mock: "Dữ liệu mẫu", unknown: "Chưa chạy" },
-  task: { "image-analysis": "Phân tích ảnh", "ingredient-normalization": "Chuẩn hóa nguyên liệu", "meal-suggestion": "Gợi ý món" },
+  task: { "image-analysis": "Phân tích ảnh", "ingredient-normalization": "Chuẩn hóa nguyên liệu", "dish-pick": "Chọn tên món từ danh sách", "meal-suggestion": "Gợi ý món" },
   ideas: {
     title: "Hôm nay ăn gì?", sub: "Năm món Mỹ Mimi chọn sẵn, có nguyên liệu, cách làm và dinh dưỡng ước tính từ USDA.",
     picks: "Mimi chọn sẵn", minutes: (n: number) => `${n} phút`, serving: "1 suất", recipe: "Nguyên liệu và cách làm",

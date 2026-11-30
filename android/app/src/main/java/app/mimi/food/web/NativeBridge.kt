@@ -9,6 +9,7 @@ import app.mimi.food.BuildConfig
 import app.mimi.food.ai.AiMode
 import app.mimi.food.ai.AiSettings
 import app.mimi.food.ai.AnalysisFailed
+import app.mimi.food.ai.DishPick
 import app.mimi.food.ai.Attempt
 import app.mimi.food.ai.HybridFoodEngine
 import app.mimi.food.ai.OnDeviceModel
@@ -25,6 +26,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -38,6 +40,7 @@ import java.time.Instant
  * Web gọi qua shim JS (SHIM) → MimiAndroid.run(id, task, payload) → coroutine → __mimiNativeResolve(id, ok, json).
  *
  * Tác vụ: "image-analysis" (ảnh → FoodResult → MealAnalysis), "ingredient-normalization" (chữ),
+ * "dish-pick" (chữ: chọn tên món trong danh sách web gửi sang, xem frontend/src/food/dishPick.ts),
  * "receipt-read" (một ảnh bill → các dòng chữ cho POST /receipts/read-text, xem frontend/src/hybrid/receiptNano.ts).
  * Nơi chạy (execution local/cloud) lấy từ response.inferenceSource của Firebase AI Logic.
  */
@@ -47,6 +50,7 @@ class NativeBridge(private val ctx: Context, private val web: WebView, private v
     private val receipts = ReceiptReader { Device.isOnline(ctx) }
     private val log = EventLog(ctx)
     private val json = Json { encodeDefaults = true; explicitNulls = false }
+    private val pickJson = Json { ignoreUnknownKeys = true }
 
     @JavascriptInterface
     fun run(id: String, task: String, payload: String) {
@@ -61,6 +65,7 @@ class NativeBridge(private val ctx: Context, private val web: WebView, private v
                 true to when (task) {
                     "image-analysis" -> analyze(payload)
                     "ingredient-normalization" -> normalize(payload)
+                    "dish-pick" -> pickDish(payload)
                     "receipt-read" -> readReceipt(payload)
                     else -> error("Unknown task: $task")
                 }
@@ -177,6 +182,19 @@ class NativeBridge(private val ctx: Context, private val web: WebView, private v
         return json.encodeToString(
             WebContract.StepResult.serializer(kotlinx.serialization.builtins.ListSerializer(WebContract.Normalized.serializer())),
             WebContract.StepResult(value, step("ingredient-normalization", attempt)),
+        )
+    }
+
+    /** Chọn 1 món trong danh sách web đã lọc theo nguyên liệu (chỉ chữ). Trả số thứ tự, 0 = giữ tên AI. */
+    private suspend fun pickDish(payload: String): String {
+        val input = pickJson.decodeFromString(DishPick.Input.serializer(), payload)
+        require(input.candidates.isNotEmpty()) { "No candidates" }
+        val (attempt, choice) = engine.pickDish(input, AiSettings.mode)
+        log.attempt("dish-pick", attempt, DishPick.VERSION)
+        if (choice == null) error(attempt.error ?: "Dish pick failed")
+        return json.encodeToString(
+            WebContract.StepResult.serializer(Int.serializer()),
+            WebContract.StepResult(choice, step("dish-pick", attempt)),
         )
     }
 

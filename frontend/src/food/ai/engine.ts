@@ -16,6 +16,8 @@ export type MealAnalysis = {
   portionSize?: "small" | "medium" | "large";
   needsConfirmation?: boolean;
 };
+/** Bước chọn tên món (dishPick.ts): chỉ gửi chữ. choice = số thứ tự món trong candidates, 0 = không món nào hợp. */
+export type DishPickInput = { ingredients: string[]; aiName: string; candidates: { name: string; ingredients: string[] }[] };
 export type Normalized = { searchName: string; preparationState: DraftIngredient["preparationState"] }[];
 
 /** `earlierSteps`: các lần gọi trước lần dùng kết quả (ví dụ Nano không chắc rồi Cloud), để S05 hiện đủ. */
@@ -30,6 +32,8 @@ export interface FoodAIEngine {
   analyzeMealImage(image: Blob, opts?: AnalyzeOpts): Promise<StepResult<MealAnalysis>>;
   /** Chuẩn hóa tên nguyên liệu để tra USDA (tên tiếng Anh ngắn + raw/cooked). */
   normalizeIngredients(names: string[], signal?: AbortSignal): Promise<StepResult<Normalized>>;
+  /** Chọn 1 món trong danh sách lọc sẵn theo nguyên liệu (tác vụ chữ, cùng chỗ chạy với chuẩn hóa). */
+  pickDish(input: DishPickInput): Promise<StepResult<number>>;
 }
 
 /** Cầu nối do app native (WebView) cài vào trang. Trả JSON chuỗi cùng dạng StepResult. */

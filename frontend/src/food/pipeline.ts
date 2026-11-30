@@ -7,6 +7,7 @@ import { StepError } from "./ai/webHybridEngine";
 import { friendlyAIError } from "./ai/errors";
 import { searchFoods } from "./nutritionApi";
 import { canonicalDishName, uniqueDishNames } from "./dishName";
+import { exactDish, loadRecipes, shortlist } from "./dishPick";
 import type { DraftIngredient, FdcCandidate, FoodAnalysisDraft, InferenceStep } from "./types";
 
 export type Stage = "preparing" | "analyzing" | "normalizing" | "matching" | "done";
@@ -52,6 +53,9 @@ export async function analyzeMeal(image: Blob, onStage: (s: Stage) => void, opts
     throw new AnalysisError(e instanceof StepError ? e.message : friendlyAIError(e), steps);
   }
 
+  // Tên món theo danh sách đã duyệt (dishPick.ts): chạy song song với chuẩn hóa + USDA, không làm chậm S03.
+  const picked = pickFromList(ai, analysis.dishName, analysis.ingredients.filter((i) => i.visibleInImage).map((i) => i.displayName));
+
   // Chuẩn hóa tên cho USDA: tác vụ chữ, chạy trên máy khi có Gemini Nano. Lỗi thì giữ tên từ bước ảnh.
   onStage("normalizing");
   let ingredients = analysis.ingredients;
@@ -82,15 +86,40 @@ export async function analyzeMeal(image: Blob, onStage: (s: Stage) => void, opts
     }),
   );
 
+  const pick = await picked;
+  steps.push(...pick.steps);
   onStage("done");
   // Mọi engine (web, Android, mock) đi qua đây: tên món theo một quy tắc (dishName.ts).
-  const dishName = canonicalDishName(analysis.dishName);
+  const aiName = canonicalDishName(analysis.dishName);
+  const dishName = pick.name ? canonicalDishName(pick.name) : aiName;
+  // Tên AI đặt lúc đầu vẫn là lựa chọn đầu tiên ở S04 nếu đã đổi theo danh sách.
+  const alternatives = uniqueDishNames([...(dishName !== aiName ? [aiName] : []), ...(analysis.alternatives ?? [])], [dishName]).slice(0, 3);
   return {
     draft: { scanId: crypto.randomUUID(), suggestedDishName: dishName, ingredients: rows.map(({ candidates: _c, fdc: _f, matchError: _m, include: _i, ...d }) => d), inferenceSteps: steps },
     rows,
-    alternatives: uniqueDishNames(analysis.alternatives ?? [], [dishName]).slice(0, 3),
+    alternatives,
     needsConfirmation: analysis.needsConfirmation ?? false,
   };
+}
+
+/**
+ * Tên AI có sẵn trong danh sách: dùng luôn, không gọi AI. Không thì code lọc món theo nguyên liệu nhìn thấy
+ * và AI chọn 1 (chỉ chữ). Lỗi, hết giờ, hay AI trả 0: giữ tên của bước ảnh.
+ */
+async function pickFromList(ai: Awaited<ReturnType<typeof foodAI>>, aiName: string, visible: string[]): Promise<{ name: string | null; steps: InferenceStep[] }> {
+  try {
+    const all = await loadRecipes();
+    const exact = exactDish(aiName, all);
+    if (exact) return { name: exact, steps: [] };
+    const candidates = shortlist(visible, all);
+    if (!candidates.length) return { name: null, steps: [] };
+    const r = await ai.pickDish({ ingredients: visible, aiName, candidates: candidates.map(({ name, ingredients }) => ({ name, ingredients })) });
+    const n = r.value;
+    return { name: Number.isInteger(n) && n >= 1 && n <= candidates.length ? candidates[n - 1].name : null, steps: [...(r.earlierSteps ?? []), r.step] };
+  } catch (e) {
+    const s = stepOf(e);
+    return { name: null, steps: [...(e instanceof StepError ? e.earlierSteps : []), ...(s ? [s] : [])] };
+  }
 }
 
 /** Một dòng thêm tay ở S04. */

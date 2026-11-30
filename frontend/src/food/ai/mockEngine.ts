@@ -29,4 +29,8 @@ export const mockEngine: FoodAIEngine = {
   async normalizeIngredients(names) {
     return { value: names.map((n) => ({ searchName: n.toLowerCase(), preparationState: "unknown" as const })), step: mockStep("ingredient-normalization") };
   },
+  async pickDish() {
+    // Bản demo không có AI: giữ tên của bước ảnh.
+    return { value: 0, step: mockStep("dish-pick") };
+  },
 };

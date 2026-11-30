@@ -77,3 +77,41 @@ test("tên bữa chung (Breakfast, Lunch…) không dùng làm tên món", () =>
   expect(c.dishName).toBe("American Breakfast");
   expect(c.needsConfirmation).toBe(false);
 });
+
+test("nguyên liệu AI ghi → tên nguyên liệu chuẩn, cụm dài khớp trước", async () => {
+  const { toStandard } = await import("../src/food/dishPick");
+  expect(toStandard("Beef patty")).toEqual(["beef"]);
+  expect(toStandard("cheese sauce")).toEqual(["cheese sauce"]);
+  expect(toStandard("Steamed rice").sort()).toEqual(["rice", "white rice"]);
+  expect(toStandard("brown rice")).toEqual(["brown rice"]);
+  expect(toStandard("rice noodles")).toEqual(["rice noodles"]);
+  expect(toStandard("egg roll")).toEqual(["dumpling or egg roll"]);
+  expect(toStandard("grapes")).toEqual(["fruit"]);
+  expect(toStandard("soy sauce")).toEqual([]);
+});
+
+test("lọc món theo nguyên liệu nhìn thấy: món đúng nằm trong danh sách gửi AI", async () => {
+  const { exactDish, toRecipes, shortlist, dishPickPrompt, MAX_CANDIDATES } = await import("../src/food/dishPick");
+  const rows = (await import("../src/food/dishRecipes.json", { with: { type: "json" } })).default as (string | number)[][];
+  const all = toRecipes(rows);
+  const names = (x: string[]) => shortlist(x, all).map((c) => c.name);
+  expect(names(["pizza crust", "mozzarella", "tomato sauce", "pepperoni"])[0]).toBe("Pepperoni Pizza");
+  expect(names(["beef patty", "burger bun", "cheese", "pickles"])).toContain("Cheeseburger");
+  expect(names(["white rice", "egg", "mixed vegetables", "soy sauce"])).toContain("Fried Rice");
+  expect(names(["grilled chicken", "rice"])).toContain("Chicken or Turkey and Rice");
+  expect(names(["beef patty", "burger bun", "cheese"]).length).toBeLessThanOrEqual(MAX_CANDIDATES);
+  // Không còn tên thương hiệu trong danh sách
+  expect(all.some((r) => /Big Mac|Whopper|McDouble/.test(r.name))).toBe(false);
+  expect(names(["water"])).toEqual([]);
+  expect(exactDish("cheeseburger", all)).toBe("Cheeseburger");
+  expect(exactDish("a plate of chicken and rice", all)).toBe(null);
+  const p = dishPickPrompt(["egg", "bacon"], "Breakfast", [{ name: "Bacon and Egg Sandwich", ingredients: ["bread", "egg", "bacon"] }]);
+  // Câu y hệt app Android (DishPickTest.kt).
+  expect(p).toBe(
+    "A food photo shows these ingredients: egg, bacon.\n" +
+      'It was first named "Breakfast".\n' +
+      "Which dish below is the closest match? Judge by the main ingredients. " +
+      "Answer with its number in 'choice', or 0 if none of them fits.\n" +
+      "1. Bacon and Egg Sandwich (main ingredients: bread, egg, bacon)",
+  );
+});
