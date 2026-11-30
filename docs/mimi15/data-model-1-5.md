@@ -1,65 +1,73 @@
-# Mimi 1.5 · Data model (bước 8)
+# Mimi 1.5 · Data model (step 8)
 
-Ngày: 31/10/2026 17:10. Đối chiếu prototype đã duyệt (`notes/mimi-1-5-tong-the.md`) với dữ liệu backend đang lưu trên Firestore (`backend/internal/gcp/fsstore`).
+Date: 2026-10-31 17:10. Compares the approved prototype (`mimi-1-5-overview.md`) with the backend data stored in
+Firestore (`backend/internal/gcp/fsstore`).
 
-**Kết luận:** backend đã có gần đủ dữ liệu cho mọi màn. Cần thêm **13 thay đổi**: 3 thay đổi từ prototype (dòng 1–3) và 10 thay đổi từ các quyết định ở `buoc-6-de-xuat.md` ngày 01/11 (dòng 4–13). Cập nhật 01/11 05:15. Luật chi tiết ở `spec-1-5-viec-moi.md`.
+> Pre-existing Mimi 1.5 design note (PayPal competition era), not part of the #BuildHybridAI entry.
 
-## A. Dữ liệu đang lưu
+**Conclusion:** the backend already has almost all the data for every screen. **13 changes** are needed: 3 from the
+prototype (rows 1–3) and 10 from the decisions in `step-6-proposal.md` on 01/11 (rows 4–13). Updated 01/11 05:15.
+Detailed rules in `spec-1-5-new-work.md`.
 
-Dữ liệu chia theo **từng người** (`users/{uid}/…`) và theo **cả nhà** (`households/{hid}/…`).
+## A. Data stored today
 
-| Nhóm dữ liệu | Lưu ở | Chứa gì | Màn dùng |
+Data is split **per person** (`users/{uid}/…`) and **per household** (`households/{hid}/…`).
+
+| Data group | Stored at | Contains | Used by screen |
 |---|---|---|---|
-| users | `users/{uid}` | tên Mimi gọi, ngôn ngữ, múi giờ, giờ nhắc | 6 Cài đặt |
-| households | `households/{hid}` | tên nhà, chủ nhà, thành viên (tên, vai trò chủ nhà / thành viên), mã mời 48 giờ | 6b Thành viên |
-| receipts | `users/{uid}/receipts` | hóa đơn đã lưu: cửa hàng, ngày, tổng tiền, các dòng, kế hoạch đã đối chiếu | 2 Quét, 4 Lịch sử, Địa điểm mua hàng |
-| drafts, page_cache | `users/{uid}/…` | hóa đơn đang quét dở, kết quả đọc ảnh | 2 Quét |
-| purchases | `users/{uid}/purchases` | **từng lần mua** của từng món: ngày, số lượng, giá, cửa hàng | 3b Lịch sử mua hàng, giá, dự đoán |
-| items | `users/{uid}/items` | món đồ dùng: tên, nhóm, tồn kho, dự đoán ngày hết | 3 Đồ dùng, 1 Home |
-| months | `users/{uid}/months` | tổng chi theo tháng và theo nhóm | 4 Sổ chi tiêu |
-| recurring, recurring_occurrences | `users/{uid}/…` | khoản chi định kỳ và từng kỳ (chờ / đã trả / trả qua hóa đơn / bỏ qua) | 3c, 4b Sắp chi |
-| plans | `users/{uid}/plans` | kế hoạch: tên, ngày giờ, nơi mua, ngày đã đối chiếu hóa đơn | 5 Kế hoạch |
-| plans/{id}/items, plan_items | `users/{uid}/…` | món trong từng kế hoạch (Giỏ mua sắm dùng `plan_items`) | 5b |
-| shopping_assignments | `households/{hid}/…` | việc nhờ mua: người gửi, người mua, kế hoạch, **trạng thái từng món** | 5c, Được nhờ mua |
-| asks, digests | | xin mua, email tóm tắt | Thông báo |
-| orders, payments, fx_rates | | mua online, PayPal | **Treo** |
+| users | `users/{uid}` | the name Mimi uses, language, time zone, reminder time | 6 Settings |
+| households | `households/{hid}` | household name, owner, members (name, role owner / member), 48-hour invite code | 6b Members |
+| receipts | `users/{uid}/receipts` | saved receipts: store, date, total, lines, matched plan | 2 Scan, 4 History, Stores |
+| drafts, page_cache | `users/{uid}/…` | receipts being scanned, photo reading results | 2 Scan |
+| purchases | `users/{uid}/purchases` | **each purchase** of each item: date, quantity, price, store | 3b Purchase history, prices, predictions |
+| items | `users/{uid}/items` | household items: name, group, stock, predicted run-out date | 3 Items, 1 Home |
+| months | `users/{uid}/months` | spending per month and per group | 4 Spending book |
+| recurring, recurring_occurrences | `users/{uid}/…` | recurring bills and each period (pending / paid / paid by receipt / skipped) | 3c, 4b Upcoming |
+| plans | `users/{uid}/plans` | plans: name, date and time, store, date reconciled with a receipt | 5 Plans |
+| plans/{id}/items, plan_items | `users/{uid}/…` | items in each plan (the Shopping basket uses `plan_items`) | 5b |
+| shopping_assignments | `households/{hid}/…` | shop-for-me requests: sender, shopper, plan, **status per item** | 5c, Asked to buy |
+| asks, digests | | purchase requests, summary emails | Notifications |
+| orders, payments, fx_rates | | online purchases, PayPal | **On hold** |
 
-## B. Các thay đổi cần làm
+## B. Changes needed
 
-| # | Thay đổi | Vì sao | Màn | Ưu tiên |
+| # | Change | Why | Screen | Priority |
 |---|---|---|---|---|
-| 1 | **Lưu lot (từng đợt hàng còn trong nhà) thành nhóm riêng** `users/{uid}/lots`. Mỗi lần lưu hóa đơn thì thêm lot; mỗi lần dùng hoặc giảm số lượng thì trừ theo thứ tự mua trước dùng trước. | Hiện lot được tính lại mỗi lần mở món, chỉ từ 20 lần mua gần nhất, nên lot cũ bị mất (lỗi V3, việc P1 số 2) | 3 Đồ dùng, 3b | P1 |
-| 2 | **Kế hoạch thêm ô `icon`** (bag, family, kid, gift, home, food) | Hiện chỉ lưu trên máy (câu 6) | 5a, 5b' | P2 |
-| 3 | **Tên gọi người nhà là riêng từng tài khoản** (chốt 01/11 04:20): không lưu chung ở thành viên. Lưu trong tài khoản người đặt (chốt 04:22), ví dụ `users/{uid}/contacts/{uid_khác}.relation`. Hệ thống làm việc bằng mã tài khoản (uid) | Mỗi người tự đặt tên gọi cho người khác | 6c, 5c | P2 |
-| 4 | **Kế hoạch đã gửi có số phiên bản**: mỗi lần bấm Lưu (máy bay giấy) thì lưu một bản chụp kèm giờ gửi | Kế hoạch đã gửi là cố định, cập nhật tuần tự; bản Minh chưa nhận trước khi Mua hàng xong thì tách thành kế hoạch mới (việc 4) | 5b, 5c, Được nhờ mua | P1 |
-| 5 | ✅ **Lưu `Idempotency-Key` ở máy chủ cho mọi thao tác ghi**: `users/{uid}/idempotency/{key}`, TTL 24 giờ (đã làm, PR #6, 02/11) | Chống gửi trùng khi mạng đứt (việc 4 mục 6) | Mọi màn | P1 |
-| 6 | **Hóa đơn chia theo từng món cho nhiều người**: món trong kế hoạch vào Đồ dùng và Sổ chi tiêu của người nhờ, món "Của tôi" vào của người mua; giảm giá chung chia theo tỉ lệ | Hiện cả bill cộng vào sổ của người quét (việc 3) | 2, 4, Được nhờ mua | P1 |
-| 7 | **Hóa đơn trừ vào nhiều kế hoạch**: mỗi dòng hóa đơn ghi `plan_id` riêng, trừ dần theo kế hoạch có ngày sớm nhất | Hiện một hóa đơn chỉ gắn một kế hoạch (việc 1) | 2, 4d, 5 | P1 |
-| 8 | **Chi tiêu ước tính** khi mua thủ công: theo giá lần trước, hoặc 0đ kèm nhắc nhập giá | Việc 3, nhập thủ công | 4, Được nhờ mua | P1 |
-| 9 | **Món trong kế hoạch lưu thêm** tên sửa tay (món chưa chuẩn hóa), đơn giá, dấu tick, ghi chú người đi mua; **kế hoạch lưu người mua đã chọn** (bắt buộc trước khi gửi). Trạng thái "Chưa hoàn thành" chỉ nằm trên máy, chưa lên máy chủ | Việc 3; chọn người mua không gửi ngay (chốt 04:36, 05:02) | 5b, Được nhờ mua | P1 |
-| 10 | **Trạng thái "Từ chối" và "Đã hủy"** cho việc nhờ mua (`shopping_assignments`) | Người được nhờ từ chối (câu 5); mẹ hủy khi Minh chưa mua xong (câu 4) | Được nhờ mua, 5a | P1 |
-| 11 | **Tự tạo kế hoạch mới cho món chưa mua** khi kế hoạch xong, nằm ở danh sách người nhờ | Câu 3 | 5a | P1 |
-| 12 | **Lịch sử mua hàng: khoản "X mua hộ · [kế hoạch]"** hiện ở lịch sử người nhờ, không lộ hóa đơn gốc của người mua | Việc 2, 3 (riêng tư) | 4c, 4d | P1 |
-| 13 | **Thông báo** cho người nhận: đã gửi / đã cập nhật kế hoạch, kết quả mua hộ, từ chối | Việc 3, 4, câu 5 | Chuông | P1 |
+| 1 | **Store lots (each batch still at home) as their own group** `users/{uid}/lots`. Saving a receipt adds lots; using or reducing quantity deducts first-in, first-out. | Lots are recomputed on every open, from only the latest 20 purchases, so old lots get lost (bug V3, P1 task 2) | 3 Items, 3b | P1 |
+| 2 | **Plans get an `icon` field** (bag, family, kid, gift, home, food) | Only stored on the device today (question 6) | 5a, 5b' | P2 |
+| 3 | **Household nicknames are per account** (decided 01/11 04:20): not shared on the member record. Stored in the account of whoever sets them (decided 04:22), for example `users/{uid}/contacts/{other_uid}.relation`. The system works with account ids (uid) | Each person names others their own way | 6c, 5c | P2 |
+| 4 | **Sent plans have version numbers**: each Save (paper plane) stores a snapshot with the send time | A sent plan is fixed and updated in sequence; a version Minh had not received before Done shopping becomes a new plan (task 4) | 5b, 5c, Asked to buy | P1 |
+| 5 | ✅ **Store `Idempotency-Key` on the server for every write**: `users/{uid}/idempotency/{key}`, 24-hour TTL (done, PR #6, 02/11) | Prevent duplicate sends when the network drops (task 4 item 6) | All screens | P1 |
+| 6 | **Receipts split per item across people**: plan items go to the requester's Items and Spending book, "Mine" items to the shopper's; shared discounts split proportionally | The whole receipt is added to the scanner's book today (task 3) | 2, 4, Asked to buy | P1 |
+| 7 | **A receipt matched to several plans**: each receipt line records its own `plan_id`, deducted from the plan with the earliest date | One receipt only links one plan today (task 1) | 2, 4d, 5 | P1 |
+| 8 | **Estimated spending** for manual purchases: last price, or 0 VND with a reminder to enter the price | Task 3, manual entry | 4, Asked to buy | P1 |
+| 9 | **Plan items also store** hand-edited names (non-normalized items), unit price, tick, shopper notes; **plans store the chosen shopper** (required before sending). The "Not finished" state stays on the device only | Task 3; choosing a shopper does not send right away (decided 04:36, 05:02) | 5b, Asked to buy | P1 |
+| 10 | **"Declined" and "Cancelled" states** for shop-for-me requests (`shopping_assignments`) | The helper declines (question 5); the requester cancels before Minh finishes (question 4) | Asked to buy, 5a | P1 |
+| 11 | **Automatically create a new plan for unbought items** when a plan is done, in the requester's list | Question 3 | 5a | P1 |
+| 12 | **Purchase history: "X bought for you · [plan]" entries** in the requester's history, without exposing the shopper's original receipt | Tasks 2, 3 (privacy) | 4c, 4d | P1 |
+| 13 | **Notifications** for recipients: plan sent / updated, shop-for-me results, declines | Tasks 3, 4, question 5 | Bell | P1 |
 
-Kèm theo:
-- API: thêm `icon` vào `PATCH /plans/{id}`, chỗ lưu tên gọi riêng, và các ô mới ở dòng 4–13.
-- Cập nhật `backend/api/openapi.yaml` (bước 9).
-- Firestore rules và index cho `lots` (bước 11).
+Also:
+- API: add `icon` to `PATCH /plans/{id}`, storage for private nicknames, and the new fields of rows 4–13.
+- Update `backend/api/openapi.yaml` (step 9).
+- Firestore rules and indexes for `lots` (step 11).
 
-## C. Những gì đã có sẵn, dùng lại được
+## C. What already exists and can be reused
 
-- **Trạng thái từng món khi nhờ mua:** `shopping_assignments` đã lưu (đã giao / đã mua / trả lại). Cần thêm trạng thái Từ chối (dòng 10).
-- **Hóa đơn gắn với kế hoạch:** API lưu hóa đơn đã nhận `plan_id`, nhưng chỉ một kế hoạch cho cả hóa đơn. Cần chuyển xuống từng dòng (dòng 7).
+- **Per-item status for shop-for-me:** `shopping_assignments` already stores it (assigned / bought / returned). Needs a Declined state (row 10).
+- **Receipts linked to plans:** the receipt API already accepts `plan_id`, but only one plan for the whole receipt. Needs to move to each line (row 7).
 
-## D. Một điểm ảnh hưởng tới câu 5 (ai được làm gì)
+## D. A point affecting question 5 (who may do what)
 
-- Kế hoạch đang lưu **riêng theo từng người** (`users/{uid}/plans`). Chỉ người lập mới thấy, sửa và xóa được.
-- Người nhà chỉ thấy kế hoạch khi được gửi (bấm Lưu bằng nút máy bay giấy). Họ thấy bản đã gửi gần nhất. Họ sửa được số lượng, giá, tick trong danh sách đi mua của mình, nhưng không sửa kế hoạch gốc. Người được nhờ có quyền từ chối (câu 5, chốt 01/11 04:18).
-- Như vậy câu 5 ("kế hoạch của ai thì người đó sửa, xóa, gửi") **khớp với cách lưu hiện tại**.
-- Nếu mẹ muốn cả nhà cùng sửa chung một kế hoạch, thì phải chuyển kế hoạch sang lưu theo cả nhà. Thay đổi đó lớn hơn nhiều, Mimi đề xuất để bản 2.0.
+- Plans are stored **per person** (`users/{uid}/plans`). Only the creator can see, edit and delete them.
+- Household members only see a plan once it is sent (Save with the paper-plane button). They see the latest sent
+  version. They can edit quantities, prices and ticks in their own shopping list but not the original plan. The helper
+  may decline (question 5, decided 01/11 04:18).
+- So question 5 ("whoever owns a plan edits, deletes and sends it") **matches the current storage**.
+- If the whole family should edit one plan together, plans would have to move to household storage. That is a much
+  bigger change, proposed for 2.0.
 
-## E. Không đổi trong bản này
+## E. Not changed in this version
 
-- `consumption_key` cho các biến thể của cùng một món (lỗi V4): P2, làm sau.
-- Các nhóm dữ liệu của phần Treo (orders, payments, Mandate): giữ nguyên.
+- `consumption_key` for variants of the same item (bug V4): P2, later.
+- Data groups of the on-hold part (orders, payments, Mandate): unchanged.

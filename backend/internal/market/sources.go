@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-// Sổ nguồn mỗi nước (mẹ chốt 02/11/2026, xem docs/mimi15/luat-gia.md mục 4):
+// Sổ nguồn mỗi nước (mẹ chốt 02/11/2026, xem docs/mimi15/price-rules.md mục 4):
 //   - Lưu link ngành hàng và mẫu link tìm kiếm của mỗi web, không lưu link từng sản phẩm
 //     (hay đổi, nhiều bản trùng).
 //   - Lần tra sau đưa các link đó cho AI đọc trước; thiếu mới tìm Google.

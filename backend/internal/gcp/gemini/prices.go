@@ -14,7 +14,7 @@ import (
 )
 
 // PriceSearch là nguồn giá "tra trên mạng bằng Gemini" của bảng giá chung (ADR-004,
-// docs/mimi15/luat-gia.md):
+// docs/mimi15/price-rules.md):
 //   - Mỗi lần hỏi một nhóm tối đa 5 món cùng nước, cùng ngành hàng.
 //   - Có sổ nguồn thì đưa link ngành hàng, link tìm kiếm cho AI đọc trước (công cụ URL
 //     context); thiếu mới tìm Google. AI báo lại trang đã dùng để ghi vào sổ.

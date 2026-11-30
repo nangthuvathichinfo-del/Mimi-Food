@@ -171,7 +171,7 @@ Branch `feat/them-vao-lich`. ADR-004 Calendar section: create the event once, no
 
 ## 2026-11-02 · Price scanning per country and source book
 
-Branch `feat/gia-theo-nuoc` (on `feat/gia-nha-minh`). Decided 02/11. Full rules: `docs/mimi15/luat-gia.md`.
+Branch `feat/gia-theo-nuoc` (on `feat/gia-nha-minh`). Decided 02/11. Full rules: `docs/mimi15/price-rules.md`.
 
 - Settings has "Country (online prices)": Vietnam, Singapore. If not chosen, guessed from the time zone (Asia/Singapore → Singapore).
 - The shared price table is split by country: key `market_prices/{country}_{item}` (for example `vn_sua-tuoi`). Prices outside Vietnam store the original amount (`local`, `currency`) and convert to VND with the fx-sync rate; with no rate the price is dropped, never guessed. Unreasonable prices are checked in each country's currency.
