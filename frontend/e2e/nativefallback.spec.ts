@@ -32,6 +32,8 @@ test("App Android: native AI lỗi App Check thì Scan Food vẫn ra kết quả
 
   await expect(page.getByRole("heading", { name: "Xem lại nguyên liệu" })).toBeVisible();
   await expect(page.getByText("Mimi nhận ra:")).toBeVisible();
+  // S04: một dòng báo đây là chuyện bình thường của APK cài ngoài Google Play, không phải lỗi.
+  await expect(page.getByText(/^Lưu ý, không phải lỗi/)).toBeVisible();
   const calls = await page.evaluate(() => (window as unknown as { __nativeCalls: string[] }).__nativeCalls);
   expect(calls).toContain("image-analysis");
   expect(calls).toContain("ingredient-normalization");

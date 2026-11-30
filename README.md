@@ -135,6 +135,14 @@ the analysis then runs in the Cloud.
 On-device on Android needs a phone with Gemini Nano on AICore (for example Google Pixel 9 or 10, Samsung Galaxy S24
 or S25, with the latest system updates). More detail: [`docs/buildhybridai/android-setup.md`](docs/buildhybridai/android-setup.md#for-judges).
 
+> **Expected on the Android APK, not an error: App Check note.** The APK is installed outside Google Play, so Google
+> can't verify the app for its own Cloud calls on your phone (Firebase App Check: Play Integrity only works for apps
+> from Google Play, and the contest build uses a debug token that is registered per device). Gemini Nano on the phone is
+> not affected. When the app's own Cloud call is rejected, Mimi AI automatically uses Gemini Cloud through the web app
+> (App Check with reCAPTCHA Enterprise), so you still get a result, a few seconds later. While this happens the app
+> shows a short "Heads-up, not an error" note, and the analysis details list that step as *skipped* with the reason.
+> Cloud on the web app is never affected.
+
 ## Pre-existing code and what we built during the contest
 
 Mimi existed before the hackathon: it is our household shopping assistant (receipt reading with Gemini on the

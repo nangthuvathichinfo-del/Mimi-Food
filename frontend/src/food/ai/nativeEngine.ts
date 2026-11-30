@@ -32,13 +32,20 @@ export function isAppCheckError(msg: string): boolean {
   return /app.?check|attestation|unauthenticated|permission_denied|\b40[13]\b/.test(m);
 }
 
+/** Trang (S03) nghe sự kiện này để báo ngay cho người dùng rằng đây là chuyện bình thường, không phải lỗi. */
+export const APP_CHECK_FALLBACK_EVENT = "mimi:appcheck-fallback";
+/** Bước S05 ghi lại lần chuyển sang Cloud web vì App Check (S04 hiện một dòng giải thích). */
+export const isAppCheckFallbackStep = (s: InferenceStep) => s.status === "skipped" && s.provider === APP_PROVIDER;
+const APP_PROVIDER = "Firebase AI Logic · Android app";
+
 /** Đã biết là App Check: ghi "skipped" kèm một dòng giải thích ngắn cho người xem S05, không ghi như lỗi. */
 function nativeFailed(task: InferenceStep["task"], ms: number, e: unknown): InferenceStep {
   const raw = e instanceof Error ? e.message : String(e);
   const appCheck = isAppCheckError(raw);
+  if (appCheck && typeof window !== "undefined") window.dispatchEvent(new CustomEvent(APP_CHECK_FALLBACK_EVENT));
   return {
     task,
-    provider: "Firebase AI Logic · Android app",
+    provider: APP_PROVIDER,
     model: "Gemini Cloud from the Android app",
     execution: "unknown",
     durationMs: ms,
