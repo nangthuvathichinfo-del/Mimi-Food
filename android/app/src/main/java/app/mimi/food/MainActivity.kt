@@ -29,10 +29,10 @@ import app.mimi.food.web.Origins
 import java.io.File
 
 /**
- * App Android của bản thi = vỏ chạy chính Mimi web (giao diện S01–S07 theo tài liệu bàn giao).
- * - Mặc định: bản Mimi web đóng gói trong APK (assets/mimi/index.html, dữ liệu mẫu) → chạy được offline.
- * - BuildConfig.WEB_URL khác rỗng: mở bản web đã deploy (live, USDA thật qua mimi-api).
- * AI của Scan Food chạy native qua window.mimiNativeAI (Gemini Nano + Cloud, Firebase AI Logic).
+ * The contest Android app = a shell running the Mimi web app itself (screens S01–S07 from the handoff design).
+ * - Default: the Mimi web build packaged in the APK (assets/mimi/index.html, sample data) → works offline.
+ * - BuildConfig.WEB_URL not empty: opens the deployed web app (live, real USDA through mimi-api).
+ * Scan Food AI runs natively through window.mimiNativeAI (Gemini Nano + Cloud, Firebase AI Logic).
  */
 class MainActivity : ComponentActivity() {
     private lateinit var web: WebView
@@ -42,7 +42,7 @@ class MainActivity : ComponentActivity() {
 
     private val log by lazy { EventLog(this) }
 
-    /** Trả kết quả cho <input type=file> của trang; luôn gọi đúng một lần (null = hủy) để input không bị kẹt. */
+    /** Returns the result to the page's <input type=file>; always called exactly once (null = cancel) so the input never gets stuck. */
     private fun deliver(kind: String, uri: Uri?, note: String = if (uri != null) "ok" else "cancel") {
         log.picker(kind, note)
         fileCallback?.onReceiveValue(uri?.let { arrayOf(it) })
@@ -50,16 +50,16 @@ class MainActivity : ComponentActivity() {
         cameraUri = null
     }
 
-    // Thư viện ảnh: Android Photo Picker (không cần quyền đọc bộ nhớ, chạy trên mọi máy API 26+ qua Play services).
+    // Photo library: Android Photo Picker (no storage permission needed, works on every API 26+ device via Play services).
     private val pickPhoto = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> deliver("gallery", uri) }
 
-    // Chụp ảnh: app camera của máy ghi vào file trong cache của Mimi (FileProvider).
+    // Take a photo: the device camera app writes to a file in Mimi's cache (FileProvider).
     private val takePhoto = registerForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
         deliver("camera", cameraUri.takeIf { ok })
     }
 
-    // Manifest khai báo CAMERA (cho getUserMedia của Scan Receipt), nên Android bắt phải có quyền này trước khi mở
-    // app camera bằng ACTION_IMAGE_CAPTURE; thiếu quyền thì lệnh mở camera ném SecurityException (lỗi "bấm không được").
+    // The manifest declares CAMERA (for Scan Receipt's getUserMedia), so Android requires this permission before opening
+    // the camera app with ACTION_IMAGE_CAPTURE; without it, opening the camera throws SecurityException ("button does nothing").
     private val cameraForCapture = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) launchCamera() else deliver("camera", null, "permission_denied")
     }
@@ -108,7 +108,7 @@ class MainActivity : ComponentActivity() {
         }
         WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
 
-        // Chỉ trang của Mimi (APK hoặc bản live MIMI_WEB_URL) được dùng cầu nối AI; xem Origins.
+        // Only Mimi's pages (APK or the live MIMI_WEB_URL build) may use the AI bridge; see Origins.
         val allowed = Origins.allowed(BuildConfig.WEB_URL)
         val bridge = NativeBridge(this, web, allowed)
         web.addJavascriptInterface(bridge, "MimiAndroid")
@@ -119,8 +119,8 @@ class MainActivity : ComponentActivity() {
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
                 assets.shouldInterceptRequest(request.url)
 
-            // Link ra ngoài (cửa hàng, Google Calendar…) mở bằng trình duyệt của máy, không chạy trong
-            // WebView có cầu nối MimiAndroid.
+            // Outgoing links (stores, Google Calendar…) open in the device browser, never inside the
+            // WebView that has the MimiAndroid bridge.
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val url = request.url.toString()
                 if (Origins.isAllowed(url, allowed)) return false
@@ -148,7 +148,7 @@ class MainActivity : ComponentActivity() {
                 return true
             }
 
-            // Scan Receipt cũ dùng getUserMedia: xin quyền CAMERA của Android rồi cấp cho trang.
+            // The older Scan Receipt uses getUserMedia: request Android's CAMERA permission, then grant it to the page.
             override fun onPermissionRequest(request: PermissionRequest) {
                 if (PermissionRequest.RESOURCE_VIDEO_CAPTURE !in request.resources) return request.deny()
                 if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {

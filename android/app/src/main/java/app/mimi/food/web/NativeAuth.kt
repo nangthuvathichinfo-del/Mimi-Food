@@ -9,13 +9,13 @@ import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 
 /**
- * Đăng nhập Google cho Mimi web chạy trong WebView. Google chặn OAuth trong WebView, nên app lấy
- * Google ID token bằng Credential Manager (hộp chọn tài khoản của Android) rồi trả cho web, web tự
- * đăng nhập Firebase Auth bằng signInWithCredential (frontend/src/lib/auth.tsx).
+ * Google sign-in for Mimi web running in a WebView. Google blocks OAuth inside WebViews, so the app gets a
+ * Google ID token with Credential Manager (Android's account picker) and hands it to the web, which
+ * signs in to Firebase Auth with signInWithCredential (frontend/src/lib/auth.tsx).
  *
- * Token chỉ trả cho trang của Mimi (NativeBridge kiểm origin), không ghi log.
- * Cần: SHA-1 của khóa ký APK đã thêm vào app Android trong Firebase (để có OAuth client Android),
- * và google-services.json (sinh chuỗi default_web_client_id = OAuth client web của project).
+ * The token is only given to Mimi's pages (NativeBridge checks the origin) and is never logged.
+ * Requires: the APK signing key's SHA-1 added to the Android app in Firebase (to get an Android OAuth client),
+ * and google-services.json (generates default_web_client_id = the project's web OAuth client).
  */
 object NativeAuth {
     const val CANCELLED = "cancelled"

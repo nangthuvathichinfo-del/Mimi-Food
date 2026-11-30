@@ -1,11 +1,11 @@
 package app.mimi.food.ai
 
 /**
- * Prompt v1 (roadmap mục 4): ngắn, ràng buộc, cùng một câu cho Nano và Cloud.
- * Đổi nội dung thì tăng FOOD_VERSION để log và benchmark tách được từng phiên bản.
+ * Prompt v1 (roadmap section 4): short, constrained, the same text for Nano and Cloud.
+ * When the content changes, bump FOOD_VERSION so logs and benchmarks can tell versions apart.
  */
 object Prompts {
-    const val FOOD_VERSION = "food-v4" // 30/11 v4: cấm tên bữa chung (Breakfast, Lunch…), nhiều món riêng thì đặt theo 2–3 món chính. 23/11 v3: tên nguyên liệu cụ thể, cấm tên mơ hồ. v2: nguyên liệu nhìn thấy trước, cấm thêm nguyên liệu "thường có"
+    const val FOOD_VERSION = "food-v4" // 30/11 v4: no generic meal names (Breakfast, Lunch…); several separate dishes are named after the 2–3 main ones. 23/11 v3: specific ingredient names, no vague names. v2: visible ingredients first, no adding "usual" ingredients
 
     val FOOD = """
         Look at the photo and analyze the main food dish.

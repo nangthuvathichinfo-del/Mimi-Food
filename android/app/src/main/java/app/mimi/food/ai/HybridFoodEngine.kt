@@ -18,12 +18,12 @@ import kotlinx.coroutines.withTimeout
 import java.util.UUID
 
 /**
- * Lớp Hybrid AI của Mimi Food trên Android: Firebase AI Logic điều phối Gemini Nano (AICore, on-device)
- * và Gemini Cloud. Cả hai trả cùng FoodResult (structured output qua @Generable).
+ * Mimi AI's Hybrid AI layer on Android: Firebase AI Logic orchestrates Gemini Nano (AICore, on-device)
+ * and Gemini Cloud. Both return the same FoodResult (structured output via @Generable).
  *
- * - Technical fallback: do SDK làm (PREFER_ON_DEVICE → cloud khi Nano không chạy được).
- * - Quality fallback: do Mimi làm (QualityPolicy) khi Nano chạy nhưng không chắc chắn.
- * Nguồn chạy luôn lấy từ response.inferenceSource.
+ * - Technical fallback: done by the SDK (PREFER_ON_DEVICE → cloud when Nano cannot run).
+ * - Quality fallback: done by Mimi (QualityPolicy) when Nano runs but is not confident.
+ * Where it ran is always taken from response.inferenceSource.
  */
 @OptIn(PublicPreviewAPI::class)
 class HybridFoodEngine(
@@ -44,7 +44,7 @@ class HybridFoodEngine(
         }
     }
 
-    /** Một lần gọi model, không tự fallback. Lỗi được trả trong Attempt.error để log và hiển thị. */
+    /** One model call, no automatic fallback. Errors are returned in Attempt.error for logging and display. */
     suspend fun analyzeOnce(bitmap: Bitmap, mode: AiMode, purpose: String = "primary"): Attempt {
         val online = isOnline()
         val t0 = SystemClock.elapsedRealtime()
@@ -76,13 +76,13 @@ class HybridFoodEngine(
         }
     }
 
-    /** Scan Your Meal: lần gọi chính theo chế độ đã chọn, rồi Quality Fallback nếu cần. */
+    /** Scan Your Meal: main call in the selected mode, then Quality Fallback if needed. */
     suspend fun analyze(bitmap: Bitmap, mode: AiMode, qualityFallback: Boolean): AnalysisOutcome {
         val attempts = mutableListOf<Attempt>()
         val first = analyzeOnce(bitmap, mode).also(attempts::add)
         val firstResult = first.result
         if (firstResult == null) {
-            // Không có Nano thì SDK đã gửi thẳng lên Cloud. Có Nano mà Nano không xử lý được ảnh: thử Cloud.
+            // Without Nano the SDK already sent it to the Cloud. With Nano, if Nano cannot handle the photo: try the Cloud.
             if (!QualityPolicy.shouldRetryInCloud(mode, isOnline())) throw AnalysisFailed(first.error ?: "Analysis failed", attempts)
             val cloud = analyzeOnce(bitmap, AiMode.ONLY_IN_CLOUD, purpose = "error-fallback").also(attempts::add)
             val r = cloud.result ?: throw AnalysisFailed(cloud.error ?: first.error ?: "Analysis failed", attempts)
@@ -96,13 +96,13 @@ class HybridFoodEngine(
             if (cloudResult != null) {
                 return outcome(cloudResult, cloud.source, attempts, reason)
             }
-            // Cloud lỗi: giữ kết quả Nano (nếu dùng được, S04 vẫn hỏi người dùng xác nhận).
+            // Cloud failed: keep Nano's result (if usable, S04 still asks the user to confirm).
             return outcome(firstResult, first.source, attempts, reason)
         }
         return outcome(firstResult, first.source, attempts, null)
     }
 
-    /** Tác vụ chữ chuẩn hóa nguyên liệu (không fallback chất lượng; lỗi thì web giữ tên từ bước ảnh). */
+    /** Ingredient normalization text task (no quality fallback; on error the web keeps the names from the image step). */
     suspend fun normalize(names: List<String>, mode: AiMode): Pair<Attempt, List<NormalizedItem>?> {
         val online = isOnline()
         val t0 = SystemClock.elapsedRealtime()
@@ -118,8 +118,8 @@ class HybridFoodEngine(
     }
 
     /**
-     * Tác vụ chữ chọn tên món (DishPick). Theo quy tắc bước chữ: có mạng thì Cloud, mất mạng thì theo
-     * chế độ đang chọn (Nano khi có). Lỗi thì web giữ tên của bước ảnh.
+     * Dish-name text task (DishPick). Text-step rule: Cloud when online; offline, use the
+     * selected mode (Nano when available). On error the web keeps the image-step name.
      */
     suspend fun pickDish(input: DishPick.Input, mode: AiMode): Pair<Attempt, Int?> {
         val online = isOnline()
@@ -140,9 +140,9 @@ class HybridFoodEngine(
         AnalysisOutcome(UUID.randomUUID().toString(), r, s, a.toList(), Prompts.FOOD_VERSION, reason)
 
     companion object {
-        /** Giống AI_TIMEOUT_MS bên web: quá 45 giây thì báo lỗi thay vì treo màn hình phân tích. */
+        /** Same as AI_TIMEOUT_MS on the web: after 45 seconds report an error instead of freezing the analysis screen. */
         const val AI_TIMEOUT_MS = 45_000L
-        /** Giống PICK_TIMEOUT_MS bên web: chọn tên món chỉ là phần thêm. Nano trên máy được lâu hơn. */
+        /** Same as PICK_TIMEOUT_MS on the web: dish-name picking is optional. On-device Nano gets longer. */
         const val PICK_TIMEOUT_MS = 20_000L
 
         fun sourceOf(sdkSource: Any?): InferenceSourceLabel = when (sdkSource?.toString()) {
@@ -160,9 +160,9 @@ internal fun AiMode.toSdk(): InferenceMode = when (this) {
 }
 
 /**
- * Nhà cung cấp Gemini Cloud, giống web (VITE_AI_BACKEND): "vertex" (mặc định, Vertex AI Gemini API, tính vào
- * Google Cloud billing của mimi-food-devpost) hoặc "googleai" (Gemini Developer API). Nano trên máy không đổi.
+ * Gemini Cloud provider, same as the web (VITE_AI_BACKEND): "vertex" (default, Vertex AI Gemini API, billed to
+ * mimi-food-devpost's Google Cloud billing) or "googleai" (Gemini Developer API). On-device Nano is unchanged.
  */
 internal fun cloudBackend(): GenerativeBackend =
     if (BuildConfig.AI_BACKEND == "googleai") GenerativeBackend.googleAI()
-    else GenerativeBackend.agentPlatform(BuildConfig.AI_LOCATION) // vertexAI() bị đổi tên từ firebase-ai 18.0.0
+    else GenerativeBackend.agentPlatform(BuildConfig.AI_LOCATION) // vertexAI() was renamed in firebase-ai 18.0.0

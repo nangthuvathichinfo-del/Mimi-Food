@@ -1,9 +1,9 @@
 /**
- * Gate 1 — kiểm chứng Gemini Nano chạy THẬT trên máy (Chrome Desktop) qua Firebase AI Logic.
+ * Gate 1 — verify that Gemini Nano REALLY runs on device (Chrome Desktop) through Firebase AI Logic.
  *
- * Trang độc lập, không cần đăng nhập Mimi, không gọi backend Mimi. Mọi bài thử chính chạy ở
- * InferenceMode.ONLY_ON_DEVICE: nếu máy không chạy được, SDK báo lỗi chứ không lặng lẽ sang cloud.
- * Kết quả gom thành một khối JSON để người thử sao chép hoặc tải về làm bằng chứng.
+ * Standalone page: no Mimi sign-in, no calls to the Mimi backend. Every main test runs in
+ * InferenceMode.ONLY_ON_DEVICE: if the device cannot run it, the SDK throws instead of silently using the cloud.
+ * Results are collected into one JSON block that the tester can copy or download as evidence.
  */
 import {
   CLOUD_CONFIGURED,
@@ -29,13 +29,13 @@ function log(r: Omit<Row, "at">) {
   render();
 }
 
-/** Thương hiệu trình duyệt. Chromium (không phải Google Chrome) có Prompt API giả: trả lời "available" rồi chỉ lặp lại câu hỏi. */
+/** Browser brand. Chromium (not Google Chrome) ships a fake Prompt API: it says "available" and only echoes the prompt. */
 function brands(): string[] {
   const b = (navigator as unknown as { userAgentData?: { brands?: { brand: string }[] } }).userAgentData?.brands;
   return b ? b.map((x) => x.brand) : [];
 }
 const isGoogleChrome = () => brands().includes("Google Chrome");
-/** Câu trả lời giả của Chromium, hoặc câu trả lời chỉ lặp lại lời nhắc: không phải model thật. */
+/** Chromium's fake answer, or an answer that only echoes the prompt: not a real model. */
 function isEcho(output: string, prompt: string): boolean {
   return /just echoing back the input/i.test(output) || output.trim() === prompt.trim() || output.includes(prompt.slice(0, 60));
 }
@@ -58,9 +58,9 @@ function render() {
   const ok = pass("env") && pass("text") && pass("json");
   $("verdict").textContent = ok
     ? pass("image")
-      ? "GATE 1 ĐẠT · Phương án A: Gemini Nano chạy trên máy cả chữ lẫn ảnh (inferenceSource = ON_DEVICE)."
-      : "GATE 1 ĐẠT · Phương án B: Gemini Nano chạy chữ trên máy (ON_DEVICE). Ảnh chưa PASS: chạy bài 5 hoặc dùng cloud cho ảnh."
-    : "Gate 1 chưa đạt: cần bài 1 (môi trường), 3 (chữ) và 4 (JSON) cùng PASS trên Google Chrome.";
+      ? "GATE 1 PASSED · Plan A: Gemini Nano runs on device for both text and images (inferenceSource = ON_DEVICE)."
+      : "GATE 1 PASSED · Plan B: Gemini Nano runs text on device (ON_DEVICE). Image not PASS yet: run test 5 or use the cloud for images."
+    : "Gate 1 not passed: tests 1 (environment), 3 (text) and 4 (JSON) must all PASS on Google Chrome.";
   $("verdict").className = ok ? "verdict pass" : "verdict";
 }
 
@@ -94,7 +94,7 @@ function check(id: string, title: string, r: HybridResult, prompt: string, extra
   });
 }
 
-// ---------- 1. Môi trường ----------
+// ---------- 1. Environment ----------
 async function env() {
   const v = chromeVersion();
   const lm = languageModelApi();
@@ -124,45 +124,45 @@ async function env() {
     }
   }
   const ok = Boolean(lm) && detail.chrome_ok === true && window.isSecureContext && isGoogleChrome();
-  log({ id: "env", title: "1. Môi trường Chrome và Prompt API", status: ok ? "pass" : "fail", detail });
+  log({ id: "env", title: "1. Chrome environment and Prompt API", status: ok ? "pass" : "fail", detail });
   if (!lm) {
     log({
       id: "env-help",
-      title: "Cách bật Gemini Nano",
+      title: "How to enable Gemini Nano",
       status: "info",
       detail:
-        "Chrome Desktop 139+ → chrome://flags/#prompt-api-for-gemini-nano-multimodal-input = Enabled → khởi động lại Chrome → mở lại trang này qua https hoặc http://localhost.",
+        "Chrome Desktop 139+ → chrome://flags/#prompt-api-for-gemini-nano-multimodal-input = Enabled → restart Chrome → reopen this page over https or http://localhost.",
     });
   }
 }
 
-// ---------- 2. Tải model ----------
+// ---------- 2. Download the model ----------
 async function download() {
   const model = createHybridModel({ mode: InferenceMode.ONLY_ON_DEVICE, image: true });
   const bar = $<HTMLProgressElement>("dl");
   try {
-    log({ id: "download", title: "2. Tải Gemini Nano về máy", status: "info", detail: "Đang tải hoặc khởi động model…" });
+    log({ id: "download", title: "2. Download Gemini Nano to the device", status: "info", detail: "Downloading or starting the model…" });
     await model.initializeDeviceModel((p) => (bar.value = p));
     const a = await languageModelApi()?.availability({ expectedInputs: [{ type: "text", languages: ["en"] }], expectedOutputs: [{ type: "text", languages: ["en"] }] });
-    log({ id: "download", title: "2. Tải Gemini Nano về máy", status: a === "available" ? "pass" : "info", detail: { availability_after: a } });
+    log({ id: "download", title: "2. Download Gemini Nano to the device", status: a === "available" ? "pass" : "info", detail: { availability_after: a } });
   } catch (e) {
-    log({ id: "download", title: "2. Tải Gemini Nano về máy", status: "fail", detail: errText(e) });
+    log({ id: "download", title: "2. Download Gemini Nano to the device", status: "fail", detail: errText(e) });
   }
 }
 
-// ---------- 3. Bài thử chữ ----------
+// ---------- 3. Text test ----------
 async function text() {
   const model = createHybridModel({ mode: InferenceMode.ONLY_ON_DEVICE, system: "You are Mimi, a concise food and nutrition assistant." });
   try {
     const prompt = "In one sentence, suggest a healthy breakfast that uses eggs and rice.";
     const r = await runHybrid(model, prompt);
-    check("text", "3. Trả lời chữ trên máy (ONLY_ON_DEVICE)", r, prompt);
+    check("text", "3. Text answer on device (ONLY_ON_DEVICE)", r, prompt);
   } catch (e) {
-    log({ id: "text", title: "3. Trả lời chữ trên máy (ONLY_ON_DEVICE)", status: "fail", detail: errText(e) });
+    log({ id: "text", title: "3. Text answer on device (ONLY_ON_DEVICE)", status: "fail", detail: errText(e) });
   }
 }
 
-// ---------- 4. Bài thử JSON có ràng buộc (nền cho Scan Your Meal / What Should I Eat Today?) ----------
+// ---------- 4. Constrained JSON test (basis for Scan Your Meal / What Should I Eat Today?) ----------
 const MEAL_SCHEMA = {
   type: "object",
   properties: {
@@ -185,7 +185,7 @@ const MEAL_SCHEMA = {
 
 async function json() {
   const model = createHybridModel({ mode: InferenceMode.ONLY_ON_DEVICE, jsonSchema: MEAL_SCHEMA });
-  const title = "4. Chuẩn hóa nguyên liệu → JSON trên máy (tác vụ local của phương án B)";
+  const title = "4. Ingredient normalization → JSON on device (plan B local task)";
   try {
     const prompt =
       "Normalize these meal ingredients for a USDA FoodData Central lookup. For each, give the English name, a short USDA search query, the weight in grams, and whether it is raw or cooked: 2 fried eggs, 2 slices bacon, 1 slice whole wheat toast, a little butter.";
@@ -196,7 +196,7 @@ async function json() {
       parsed = JSON.parse(r.text);
       validJson = Array.isArray((parsed as { items?: unknown }).items);
     } catch {
-      /* để validJson = false */
+      /* leave validJson = false */
     }
     log({
       id: "json",
@@ -209,12 +209,12 @@ async function json() {
   }
 }
 
-// ---------- 5. Bài thử ảnh ----------
+// ---------- 5. Image test ----------
 async function image() {
   const f = $<HTMLInputElement>("photo").files?.[0];
-  const title = "5. Nhận diện ảnh bữa ăn trên máy (multimodal)";
+  const title = "5. Meal photo recognition on device (multimodal)";
   if (!f) {
-    log({ id: "image", title, status: "skip", detail: "Chọn một ảnh bữa ăn (JPEG/PNG) rồi bấm lại." });
+    log({ id: "image", title, status: "skip", detail: "Choose a meal photo (JPEG/PNG) and run again." });
     return;
   }
   const model = createHybridModel({ mode: InferenceMode.ONLY_ON_DEVICE, image: true, jsonSchema: MEAL_SCHEMA });
@@ -227,11 +227,11 @@ async function image() {
   }
 }
 
-// ---------- 6. Cloud fallback (tùy chọn, cần cấu hình Firebase thật) ----------
+// ---------- 6. Cloud fallback (optional, needs a real Firebase config) ----------
 async function cloud() {
-  const title = "6. Cloud fallback (ONLY_IN_CLOUD, để so sánh)";
+  const title = "6. Cloud fallback (ONLY_IN_CLOUD, for comparison)";
   if (!CLOUD_CONFIGURED) {
-    log({ id: "cloud", title, status: "skip", detail: "Bản này build không có cấu hình Firebase thật, nên không gọi cloud. Sẽ kiểm ở Gate 2." });
+    log({ id: "cloud", title, status: "skip", detail: "This build has no real Firebase config, so the cloud is not called. Checked in Gate 2." });
     return;
   }
   try {

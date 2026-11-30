@@ -1,13 +1,13 @@
 package app.mimi.food.ai
 
 /**
- * Mimi Quality Fallback (roadmap mục 5.2, Stage 7): Nano vẫn chạy nhưng kết quả chưa đủ tốt thì,
- * nếu có mạng, hỏi thêm Gemini Cloud. Không dùng "confidence" do model tự sinh.
+ * Mimi Quality Fallback (roadmap section 5.2, Stage 7): when Nano runs but the result is not good enough,
+ * ask Gemini Cloud as well if online. Never uses a self-reported "confidence" from the model.
  */
 object QualityPolicy {
     enum class Reason { UNKNOWN_DISH, NEEDS_CONFIRMATION, NOT_FOOD, NO_INGREDIENTS, ON_DEVICE_ERROR }
 
-    /** Lý do kết quả on-device cần Cloud kiểm tra lại, hoặc null nếu kết quả đủ dùng. */
+    /** Why the on-device result needs a Cloud re-check, or null if the result is good enough. */
     fun reasonToEnhance(r: FoodResult): Reason? = when {
         !r.isFood -> Reason.NOT_FOOD
         r.dishName.equals(FoodResult.UNKNOWN, ignoreCase = true) -> Reason.UNKNOWN_DISH
@@ -16,7 +16,7 @@ object QualityPolicy {
         else -> null
     }
 
-    /** Nano lỗi hẳn (không ra kết quả) khi đang ưu tiên on-device và có mạng: chuyển ảnh lên Cloud. */
+    /** Nano failed outright (no result) while preferring on-device and online: send the photo to the Cloud. */
     fun shouldRetryInCloud(mode: AiMode, online: Boolean): Boolean = online && mode == AiMode.PREFER_ON_DEVICE
 
     fun shouldEnhanceWithCloud(

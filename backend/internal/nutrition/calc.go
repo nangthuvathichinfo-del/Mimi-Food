@@ -6,13 +6,13 @@ import (
 	"strings"
 )
 
-// CalculationVersion tăng khi đổi cách tính, để bản ghi Food History truy được phép tính đã dùng.
+// CalculationVersion is bumped when the calculation changes, so Food History records can trace which method was used.
 const CalculationVersion = "nutrition-calc/1"
 
-// Disclaimer hiện dưới kết quả (bản thiết kế S05).
+// Disclaimer shown under the result (S05 design).
 const Disclaimer = "Estimated from ingredients and USDA FoodData Central; amounts may differ from actual meal."
 
-// Line là một nguyên liệu đã xác nhận: số gram người dùng nhập và dữ liệu FDC trên 100 g.
+// Line is one confirmed ingredient: the grams the user entered and the FDC data per 100 g.
 type Line struct {
 	Name    string  `json:"name"`
 	Grams   float64 `json:"grams"`
@@ -20,7 +20,7 @@ type Line struct {
 	Per100g Per100g `json:"per_100g,omitempty"`
 }
 
-// LineResult là dinh dưỡng của một nguyên liệu theo số gram.
+// LineResult is the nutrition of one ingredient for its grams.
 type LineResult struct {
 	Name        string  `json:"name"`
 	Grams       float64 `json:"grams"`
@@ -30,8 +30,8 @@ type LineResult struct {
 	MatchStatus string  `json:"match_status"` // matched | unmatched
 }
 
-// Result: tổng cả món và mỗi khẩu phần. Totals chỉ cộng các giá trị có thật; Incomplete liệt kê
-// chất nào có ít nhất một nguyên liệu thiếu số liệu (tổng đó là cận dưới, không phải số đủ).
+// Result: totals for the whole meal and per serving. Totals only add real values; Incomplete lists
+// each nutrient where at least one ingredient has no data (that total is a lower bound, not a full number).
 type Result struct {
 	Lines              []LineResult `json:"lines"`
 	Servings           float64      `json:"servings"`
@@ -42,7 +42,7 @@ type Result struct {
 	Disclaimer         string       `json:"disclaimer"`
 }
 
-// Calculate: N = Σ grams/100 × N_per100g. Nguyên liệu không có FDC thì không tính và ghi "unmatched".
+// Calculate: N = Σ grams/100 × N_per100g. Ingredients without FDC data are skipped and marked "unmatched".
 func Calculate(lines []Line, servings float64) Result {
 	if servings <= 0 || math.IsNaN(servings) || math.IsInf(servings, 0) {
 		servings = 1
@@ -76,7 +76,7 @@ func Calculate(lines []Line, servings float64) Result {
 	}
 	for _, k := range Keys {
 		if !seen[k] {
-			delete(res.Totals, k) // không nguyên liệu nào có số liệu: để thiếu, không ghi 0
+			delete(res.Totals, k) // no ingredient has data: leave it missing, never write 0
 			continue
 		}
 		res.PerServing[k] = round1(res.Totals[k] / servings)
@@ -92,12 +92,12 @@ func Calculate(lines []Line, servings float64) Result {
 
 func round1(x float64) float64 { return math.Round(x*10) / 10 }
 
-// ---------------- Xếp hạng kết quả tìm kiếm ----------------
+// ---------------- Ranking search results ----------------
 
 var dataTypeScore = map[string]int{"Foundation": 30, "SR Legacy": 25, "Survey (FNDDS)": 15, "Branded": 0}
 
-// Rank xếp ứng viên: loại dữ liệu đáng tin, khớp từ khóa, khớp raw/cooked, đủ 4 chất.
-// Thứ tự ổn định để test được; không loại bỏ ứng viên nào (người dùng vẫn chọn được).
+// Rank orders candidates: trusted data type, keyword match, raw/cooked match, all 4 nutrients present.
+// Stable order so it is testable; no candidate is removed (the user can still choose any).
 func Rank(cs []Candidate, query, prep string) []Candidate {
 	qWords := words(query)
 	prep = strings.ToLower(strings.TrimSpace(prep))
@@ -131,8 +131,8 @@ func Rank(cs []Candidate, query, prep string) []Candidate {
 				s -= 15
 			}
 		}
-		// Phần tên đầu (trước dấu phẩy đầu tiên) là "thứ gì": "Rice, white, cooked" khớp "rice";
-		// "Dirty rice" hay "Chicken roll" thêm chữ lạ vào phần đầu nên là món khác, bị trừ điểm.
+		// The first part of the name (before the first comma) is "what it is": "Rice, white, cooked" matches "rice";
+		// "Dirty rice" or "Chicken roll" add other words to the first part, so they are different dishes and lose points.
 		head := words(strings.SplitN(d, ",", 2)[0])
 		extra := 0
 		for w := range head {
@@ -144,7 +144,7 @@ func Rank(cs []Candidate, query, prep string) []Candidate {
 			extra = 3
 		}
 		s -= 6 * extra
-		// Đồ chế biến sẵn ("corned beef", "frosted", "canned") chỉ được chọn khi người dùng nói rõ.
+		// Processed foods ("corned beef", "frosted", "canned") are only chosen when the user says so explicitly.
 		for _, w := range processedWords {
 			if strings.Contains(d, w) && !strings.Contains(strings.ToLower(query), w) {
 				s -= 8

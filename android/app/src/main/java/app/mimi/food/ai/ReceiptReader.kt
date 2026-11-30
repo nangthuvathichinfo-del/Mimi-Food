@@ -15,10 +15,10 @@ import com.google.firebase.ai.type.generationConfig
 import kotlinx.coroutines.withTimeout
 
 /**
- * Bước đọc ảnh của Mimi Scan Receipt trên Android, cùng cách với quét món (HybridFoodEngine):
- * Firebase AI Logic chế độ PREFER_ON_DEVICE → Gemini Nano trên AICore; Nano không chạy được thì SDK tự chuyển
- * Gemini Cloud. Nano chạy nhưng đọc ra kết quả không dùng được (tiền lạ, không phải bill) thì hỏi lại Cloud.
- * Nano chạm giới hạn chữ trả về: giữ các dòng đã đọc xong và báo bill bị cắt. Nguồn chạy lấy từ response.inferenceSource.
+ * Image-reading step of Mimi Scan Receipt on Android, same approach as food scanning (HybridFoodEngine):
+ * Firebase AI Logic in PREFER_ON_DEVICE mode → Gemini Nano on AICore; if Nano cannot run, the SDK switches
+ * to Gemini Cloud. If Nano runs but the reading is unusable (odd amounts, not a receipt), ask the Cloud again.
+ * If Nano hits its output limit: keep the finished lines and report the receipt as cut. Source taken from response.inferenceSource.
  */
 @OptIn(PublicPreviewAPI::class)
 class ReceiptReader(private val isOnline: () -> Boolean) {
@@ -28,7 +28,7 @@ class ReceiptReader(private val isOnline: () -> Boolean) {
         models.getOrPut(mode) {
             Firebase.ai(backend = cloudBackend()).generativeModel(
                 modelName = BuildConfig.CLOUD_MODEL,
-                // Bill dài: giống web, 8.192 token đủ khoảng 80 dòng mỗi ảnh, vẫn có trần để chặn chi phí.
+                // Long receipts: like the web, 8,192 tokens fit about 80 lines per image, still capped to limit cost.
                 generationConfig = generationConfig {
                     temperature = 0f
                     maxOutputTokens = CLOUD_MAX_OUTPUT_TOKENS
@@ -45,8 +45,8 @@ class ReceiptReader(private val isOnline: () -> Boolean) {
             error = "${e.javaClass.simpleName}: ${e.message ?: "no message"}".take(400), purpose = purpose)
 
     /**
-     * Lượt chính theo chế độ đã chọn (mặc định PREFER_ON_DEVICE): trả chữ JSON để nếu Nano chạm giới hạn token
-     * thì vẫn giữ được các dòng đã đọc xong (cut). Nano chỉ nhận một lượt hỏi, nên lời nhắn hệ thống ghép vào prompt.
+     * Main pass in the selected mode (default PREFER_ON_DEVICE): returns JSON text so that if Nano hits the token limit
+     * the finished lines are kept (cut). Nano accepts a single turn, so the system instruction is merged into the prompt.
      */
     private suspend fun primary(bitmap: Bitmap, mode: AiMode): Pair<Attempt, TextRead?> {
         val online = isOnline()
@@ -59,7 +59,7 @@ class ReceiptReader(private val isOnline: () -> Boolean) {
             }
             val response = withTimeout(PAGE_TIMEOUT_MS) { model(mode).generateContent(prompt) }
             source = HybridFoodEngine.sourceOf(response.inferenceSource)
-            // Chỉ Nano mới bị cắt vì giới hạn 1.024 token; Cloud đủ chỗ, JSON hỏng thì coi là lỗi.
+            // Only Nano gets cut at its 1,024-token limit; the Cloud has room, so broken JSON there is an error.
             val read = ReceiptText.parseText(response.text ?: "", allowCut = source == InferenceSourceLabel.ON_DEVICE)
             Attempt(mode, source, SystemClock.elapsedRealtime() - t0, online, null, purpose = if (read.cut) "receipt-cut" else "receipt") to read
         } catch (e: Exception) {
@@ -67,7 +67,7 @@ class ReceiptReader(private val isOnline: () -> Boolean) {
         }
     }
 
-    /** Cloud dự phòng: structured output (@Generable), đủ token cho bill dài. */
+    /** Cloud fallback: structured output (@Generable), enough tokens for long receipts. */
     private suspend fun cloud(bitmap: Bitmap): Pair<Attempt, TextPage?> {
         val online = isOnline()
         val t0 = SystemClock.elapsedRealtime()
@@ -87,8 +87,8 @@ class ReceiptReader(private val isOnline: () -> Boolean) {
     }
 
     /**
-     * Đọc một ảnh bill. Nano đọc được (kể cả bị cắt ở giới hạn token) thì dùng luôn, không gửi Cloud.
-     * Nano lỗi hoặc kết quả không dùng được thì hỏi Cloud. Lỗi cả hai thì ném ra để web gửi ảnh lên server như cũ.
+     * Read one receipt photo. If Nano reads it (even cut at the token limit), use it and do not send to the Cloud.
+     * If Nano fails or the result is unusable, ask the Cloud. If both fail, throw so the web uploads the photo to the server as before.
      */
     suspend fun read(bitmap: Bitmap, mode: AiMode): PageRead {
         val attempts = mutableListOf<Attempt>()
@@ -103,10 +103,10 @@ class ReceiptReader(private val isOnline: () -> Boolean) {
     }
 
     companion object {
-        /** Giống PAGE_TIMEOUT_MS bên web: Nano trên máy yếu đọc bill khá lâu. */
+        /** Same as PAGE_TIMEOUT_MS on the web: Nano on a weak device reads receipts slowly. */
         const val PAGE_TIMEOUT_MS = 75_000L
         const val CLOUD_MAX_OUTPUT_TOKENS = 8192
-        /** Khoảng 20 đến 30 dòng bill. Bill dài hơn: giữ các dòng đã đọc, báo bill bị cắt (không gửi Cloud). */
+        /** About 20 to 30 receipt lines. Longer receipts: keep the lines read and report the receipt as cut (not sent to the Cloud). */
         const val ON_DEVICE_MAX_OUTPUT_TOKENS = 1024
     }
 }

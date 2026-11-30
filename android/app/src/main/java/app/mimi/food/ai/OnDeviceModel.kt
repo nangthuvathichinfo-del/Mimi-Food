@@ -5,7 +5,7 @@ import com.google.firebase.ai.ondevice.FirebaseAIOnDevice
 import com.google.firebase.ai.ondevice.OnDeviceModelStatus
 import com.google.firebase.ai.type.PublicPreviewAPI
 
-/** Trạng thái Gemini Nano trên máy (AICore). SDK không tự tải model khi gọi, nên phải tải trước ở đây. */
+/** Gemini Nano status on the device (AICore). The SDK does not download the model on call, so it must be downloaded here first. */
 @OptIn(PublicPreviewAPI::class)
 object OnDeviceModel {
     suspend fun status(): String = try {
@@ -20,7 +20,7 @@ object OnDeviceModel {
         "ERROR: ${e.message}"
     }
 
-    /** Tải Gemini Nano, báo tiến trình bằng chữ. */
+    /** Download Gemini Nano, reporting progress as text. */
     suspend fun download(onProgress: (String) -> Unit) {
         try {
             var total = 0L
@@ -45,8 +45,8 @@ object OnDeviceModel {
     }
 
     /**
-     * Tải Gemini Nano cho màn Scan Food: báo phần trăm (0–100, -1 khi chưa biết) và trả trạng thái cuối
-     * ("AVAILABLE" khi xong, "FAILED: …" khi lỗi).
+     * Download Gemini Nano for the Scan Food screen: reports percent (0–100, -1 when unknown) and returns the final status
+     * ("AVAILABLE" when done, "FAILED: …" on error).
      */
     suspend fun downloadWithPercent(onProgress: (Int) -> Unit): String {
         return try {

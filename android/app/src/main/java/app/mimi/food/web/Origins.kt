@@ -3,16 +3,16 @@ package app.mimi.food.web
 import java.net.URI
 
 /**
- * Checklist bảo mật P0 (chi phí AI, mục 15/16 quyền tối thiểu): chỉ trang của chính Mimi được dùng
- * cầu nối window.mimiNativeAI. Trang ngoài (link cửa hàng Channel3, Google Calendar…) mở bằng trình
- * duyệt của máy, không bao giờ chạy trong WebView có cầu nối, nên không gọi được Gemini bằng App Check của app.
+ * Security checklist P0 (AI cost, items 15/16 least privilege): only Mimi's own pages may use the
+ * window.mimiNativeAI bridge. External pages (Channel3 store links, Google Calendar…) open in the device
+ * browser, never in the WebView with the bridge, so they cannot call Gemini with the app's App Check.
  *
- * Thuần Kotlin (java.net.URI) để test được trên JVM.
+ * Plain Kotlin (java.net.URI) so it can be tested on the JVM.
  */
 object Origins {
     const val LOCAL = "https://appassets.androidplatform.net"
 
-    /** Origin dạng "scheme://host[:port]" viết thường, hoặc null nếu URL không hợp lệ / không phải https. */
+    /** Origin as lower-case "scheme://host[:port]", or null if the URL is invalid / not https. */
     fun of(url: String?): String? {
         if (url.isNullOrBlank()) return null
         val u = runCatching { URI(url.trim()) }.getOrNull() ?: return null
@@ -23,7 +23,7 @@ object Origins {
         return if (u.port == -1 || u.port == 443) "https://$host" else "https://$host:${u.port}"
     }
 
-    /** Các origin được phép: bản đóng gói trong APK, và bản web live nếu build với MIMI_WEB_URL. */
+    /** Allowed origins: the build packaged in the APK, and the live web build if built with MIMI_WEB_URL. */
     fun allowed(webUrl: String): Set<String> = setOfNotNull(LOCAL, of(webUrl))
 
     fun isAllowed(url: String?, allowed: Set<String>): Boolean = of(url)?.let { it in allowed } ?: false
