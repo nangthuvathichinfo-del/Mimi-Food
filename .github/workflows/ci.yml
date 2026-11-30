@@ -1,5 +1,5 @@
-# CI của Mimi (vấn đề 71, 95): mỗi lần đẩy code hoặc mở PR đều chạy test backend,
-# kiểm tra kiểu và build frontend, và quét bí mật lỡ commit vào Git.
+# Mimi CI (issues 71, 95): every push or PR runs the backend tests,
+# frontend type check and build, and a scan for secrets committed to Git by mistake.
 name: CI
 
 on:
@@ -29,8 +29,8 @@ jobs:
       - run: go vet ./...
       - run: go test -race ./...
 
-  # Test chạm Firestore thật (transaction, query, xóa đệ quy) chạy trên emulator. Không có
-  # FIRESTORE_EMULATOR_HOST thì các test này tự bỏ qua, nên job backend ở trên không thấy chúng.
+  # Tests that touch real Firestore (transactions, queries, recursive delete) run on the emulator. Without
+  # FIRESTORE_EMULATOR_HOST these tests skip themselves, so the backend job above does not see them.
   emulator:
     runs-on: ubuntu-latest
     defaults:
@@ -76,13 +76,13 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
-      # A3: kiểu sinh từ OpenAPI phải khớp bản đã commit. Lệch nghĩa là ai đó sửa
-      # backend/api/openapi.yaml mà chưa chạy `npm run gen:api` (hoặc file YAML hỏng).
+      # A3: types generated from OpenAPI must match the committed ones. A mismatch means someone edited
+      # backend/api/openapi.yaml without running `npm run gen:api` (or the YAML is broken).
       - run: npm run gen:api
       - run: git diff --exit-code -- src/api/schema.d.ts
-      # build chạy tsc, gồm src/api/contract.ts so tên trường giữa types.ts và OpenAPI.
+      # build runs tsc, including src/api/contract.ts, which compares field names between types.ts and OpenAPI.
       - run: npm run build
-      # Kịch bản demo chạy trên bản thử (dữ liệu mẫu): quét bill → Đồ dùng → Sổ chi tiêu → Kế hoạch.
+      # Demo script on the test build (sample data): scan receipt → My Items → Spending → Plans.
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
       - uses: actions/upload-artifact@v4
@@ -102,6 +102,6 @@ jobs:
         with:
           fetch-depth: 0
       - uses: gitleaks/gitleaks-action@v2
-        # gitleaks-action đọc danh sách commit của PR qua API nên cần quyền đọc pull request.
+        # gitleaks-action reads the PR's commit list through the API, so it needs pull request read access.
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

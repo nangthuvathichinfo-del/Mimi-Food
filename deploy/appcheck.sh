@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Bật App Check (reCAPTCHA Enterprise) cho Mimi, làm hai bước để không khóa nhầm người dùng.
+# Enable App Check (reCAPTCHA Enterprise) for Mimi, in two steps so users are not locked out by mistake.
 #
-#   bash deploy/appcheck.sh mimi-1-5          # bước 1: tạo khóa, đăng ký App Check, build lại frontend
-#   bash deploy/appcheck.sh mimi-1-5 on       # bước 2: máy chủ bắt buộc App Check (sau khi app vẫn chạy bình thường)
-#   bash deploy/appcheck.sh mimi-1-5 off      # quay lại: máy chủ không bắt buộc nữa
+#   bash deploy/appcheck.sh mimi-1-5          # step 1: create the key, register App Check, rebuild the frontend
+#   bash deploy/appcheck.sh mimi-1-5 on       # step 2: the server enforces App Check (once the app still works normally)
+#   bash deploy/appcheck.sh mimi-1-5 off      # roll back: the server no longer enforces it
 set -euo pipefail
 
 PROJECT="${1:?Cách dùng: bash deploy/appcheck.sh <project-id> [on|off]}"
@@ -19,17 +19,17 @@ case "$MODE" in
     v=$([ "$MODE" = on ] && echo true || echo false)
     say "mimi-api: APP_CHECK_REQUIRED=$v"
     gcloud run services update mimi-api --region "$REGION" --update-env-vars "APP_CHECK_REQUIRED=$v" --quiet
-    echo "Kiểm tra: curl -s https://$PROJECT.web.app/api/ready"
-    [ "$MODE" = on ] && echo "Nếu app báo lỗi khi lưu hay đọc dữ liệu: bash deploy/appcheck.sh $PROJECT off"
+    echo "Check: curl -s https://$PROJECT.web.app/api/ready"
+    [ "$MODE" = on ] && echo "If the app shows errors when saving or reading data: bash deploy/appcheck.sh $PROJECT off"
     exit 0 ;;
   setup) ;;
-  *) echo "Không hiểu '$MODE' (on | off, hoặc bỏ trống)"; exit 1 ;;
+  *) echo "Unknown '$MODE' (on | off, or empty)"; exit 1 ;;
 esac
 
-say "1/4 Bật API reCAPTCHA Enterprise và App Check"
+say "1/4 Enable the reCAPTCHA Enterprise and App Check APIs"
 gcloud services enable recaptchaenterprise.googleapis.com firebaseappcheck.googleapis.com
 
-say "2/4 Khóa reCAPTCHA cho tên miền app"
+say "2/4 reCAPTCHA key for the app domain"
 KEY="$(gcloud recaptcha keys list --filter="displayName=$KEY_NAME" --format='value(name)' | head -1)"
 KEY="${KEY##*/}"
 if [ -z "$KEY" ]; then
@@ -39,23 +39,23 @@ if [ -z "$KEY" ]; then
 fi
 echo "  khóa: $KEY"
 
-say "3/4 Đăng ký khóa với App Check của app web"
+say "3/4 Register the key with the web app's App Check"
 TOKEN="$(gcloud auth print-access-token)"
 APP_ID="$(curl -fsS -H "Authorization: Bearer $TOKEN" "https://firebase.googleapis.com/v1beta1/projects/$PROJECT/webApps" |
   python3 -c 'import json,sys; a=json.load(sys.stdin).get("apps",[]); print(a[0]["appId"] if a else "")')"
-[ -n "$APP_ID" ] || { echo "Chưa có app web trong Firebase"; exit 1; }
+[ -n "$APP_ID" ] || { echo "No web app in Firebase yet"; exit 1; }
 curl -fsS -X PATCH -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -H "X-Goog-User-Project: $PROJECT" \
   "https://firebaseappcheck.googleapis.com/v1/projects/$PROJECT/apps/$APP_ID/recaptchaEnterpriseConfig?updateMask=siteKey" \
   -d "{\"siteKey\":\"$KEY\"}" >/dev/null
-echo "  đã đăng ký cho $APP_ID"
+echo "  registered for $APP_ID"
 
-say "4/4 Build lại frontend có khóa và đưa lên Hosting"
+say "4/4 Rebuild the frontend with the key and deploy to Hosting"
 ENVF="$ROOT/frontend/.env.production"
-[ -f "$ENVF" ] || { echo "Chưa có $ENVF, chạy deploy/cloudshell-setup.sh trước"; exit 1; }
+[ -f "$ENVF" ] || { echo "$ENVF not found, run deploy/cloudshell-setup.sh first"; exit 1; }
 sed -i '/^VITE_RECAPTCHA_ENTERPRISE_KEY=/d' "$ENVF"
 echo "VITE_RECAPTCHA_ENTERPRISE_KEY=$KEY" >> "$ENVF"
 (cd "$ROOT/frontend" && npm run build)
 (cd "$ROOT/frontend" && FIREBASE_HOSTING_UPLOAD_CONCURRENCY=5 firebase deploy --only hosting --project "$PROJECT" --non-interactive)
 
-say "Xong bước 1. Máy chủ chưa bắt buộc App Check."
-echo "Mở app, đăng nhập, thử vài màn. Ổn thì chạy: bash deploy/appcheck.sh $PROJECT on"
+say "Step 1 done. The server does not enforce App Check yet."
+echo "Open the app, sign in, try a few screens. If all is well, run: bash deploy/appcheck.sh $PROJECT on"

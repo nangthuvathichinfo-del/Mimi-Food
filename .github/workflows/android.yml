@@ -1,13 +1,13 @@
-# Mimi Food Android (#BuildHybridAI): build APK debug + unit test mỗi lần đẩy code vào android/.
-# APK tải ở trang Actions → run → Artifacts → mimi-food-apk.
-# Secret GOOGLE_SERVICES_JSON (nội dung google-services.json của mimi-food-devpost): có thì APK gọi được
-# Cloud; không có thì APK chỉ chạy được on-device (Firebase giữ chỗ).
+# Mimi Food Android (#BuildHybridAI): build the debug APK + unit tests on every push to android/.
+# Download the APK from Actions → run → Artifacts → mimi-food-apk.
+# Secret GOOGLE_SERVICES_JSON (contents of mimi-food-devpost's google-services.json): when set, the APK can call
+# the Cloud; without it the APK runs on-device only (placeholder Firebase).
 name: Android
 
 on:
   push:
     branches: [main]
-    # Gắn tag android-vX.Y (vd. android-v0.3) để phát hành APK công khai cho giám khảo ở trang Releases.
+    # Push a tag android-vX.Y (e.g. android-v0.3) to publish a public APK for judges on the Releases page.
     tags: ["android-v*"]
     paths: ["android/**", "frontend/**", ".github/workflows/android.yml"]
   pull_request:
@@ -38,7 +38,7 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: frontend/package-lock.json
-      # App Android chạy chính Mimi web: build bản một file (dữ liệu mẫu, HashRouter) rồi đóng gói vào APK.
+      # The Android app runs the Mimi web app itself: build the single-file version (sample data, HashRouter) and package it in the APK.
       - name: Build Mimi web into the APK
         working-directory: frontend
         run: |
@@ -57,8 +57,8 @@ jobs:
           else
             echo "::warning::No GOOGLE_SERVICES_JSON secret: APK will run on-device only (cloud disabled)"
           fi
-      # APK mở bản Mimi web live (đăng nhập Google native, USDA thật qua mimi-api) thay vì bản dữ liệu mẫu.
-      # Đổi bằng biến repo MIMI_WEB_URL; đặt giá trị "bundled" để quay về bản đóng gói dữ liệu mẫu.
+      # The APK opens the live Mimi web app (native Google sign-in, real USDA through mimi-api) instead of the sample-data build.
+      # Change it with the repo variable MIMI_WEB_URL; set it to "bundled" to go back to the packaged sample-data build.
       - name: Build APK
         env:
           MIMI_WEB_URL_VAR: ${{ vars.MIMI_WEB_URL }}
@@ -82,8 +82,8 @@ jobs:
           path: android/app/build/reports
           retention-days: 7
 
-  # Bản phát hành cho giám khảo: chỉ chạy khi đẩy tag android-v*. APK nằm ở trang Releases (tải không cần
-  # đăng nhập GitHub), khác với Artifacts của Actions (cần đăng nhập, hết hạn sau 30 ngày).
+  # Release for judges: runs only when an android-v* tag is pushed. The APK is on the Releases page (downloadable without
+  # a GitHub sign-in), unlike Actions artifacts (sign-in required, expire after 30 days).
   release:
     needs: apk
     if: startsWith(github.ref, 'refs/tags/android-v')
@@ -101,7 +101,7 @@ jobs:
         run: |
           mv app-debug.apk "mimi-food-${TAG}.apk"
           sha256sum "mimi-food-${TAG}.apk" > "mimi-food-${TAG}.apk.sha256"
-          # Bản phát hành có thể đã có sẵn (tạo tag bằng nút "Publish release" trên GitHub): khi đó chỉ đính APK vào.
+          # The release may already exist (tag created with GitHub's "Publish release" button): then only attach the APK.
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload "$TAG" "mimi-food-${TAG}.apk" "mimi-food-${TAG}.apk.sha256" --repo "$GITHUB_REPOSITORY" --clobber
           else
