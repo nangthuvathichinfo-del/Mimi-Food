@@ -25,7 +25,8 @@ const en = {
     preparing: "Preparing photo", analyzing: "Analyzing image", normalizing: "Matching ingredient names",
     matching: "Looking up USDA FoodData Central", done: "Ready",
   },
-  analyzing: { title: "Analyzing", cancel: "Cancel", retry: "Retry", failed: "Mimi couldn't analyze this photo.", another: "Take another photo", manual: "Enter food manually" },
+  analyzing: { title: "Analyzing", cancel: "Cancel", retry: "Retry", failed: "Mimi couldn't analyze this photo.", another: "Take another photo", manual: "Enter food manually",
+    appCheck: "Heads-up, not an error: this test APK is installed outside Google Play, so Google can't verify the app for its own Cloud calls on this phone (App Check). Mimi is using Gemini Cloud through the web app instead, so the result still works. It may take a few seconds longer." },
   review: {
     title: "Review Ingredients", dish: "Meal name", grams: "g", usda: "USDA match", noMatch: "No USDA match. Search again or this ingredient won't be counted.",
     pleaseConfirm: "Please confirm", include: "Include", remove: "Remove", add: "Add ingredient", addPh: "e.g. avocado",
@@ -109,7 +110,8 @@ const vi: typeof en = {
     preparing: "Chuẩn bị ảnh", analyzing: "Phân tích ảnh", normalizing: "Chuẩn hóa tên nguyên liệu",
     matching: "Tra USDA FoodData Central", done: "Xong",
   },
-  analyzing: { title: "Đang phân tích", cancel: "Hủy", retry: "Thử lại", failed: "Mimi chưa phân tích được ảnh này.", another: "Chụp ảnh khác", manual: "Tự nhập món" },
+  analyzing: { title: "Đang phân tích", cancel: "Hủy", retry: "Thử lại", failed: "Mimi chưa phân tích được ảnh này.", another: "Chụp ảnh khác", manual: "Tự nhập món",
+    appCheck: "Lưu ý, không phải lỗi: bản APK thử nghiệm này cài ngoài Google Play nên Google không xác minh được app cho lời gọi Cloud của chính app trên máy này (App Check). Mimi đang dùng Gemini Cloud qua bản web thay thế, kết quả vẫn bình thường, có thể chậm hơn vài giây." },
   review: {
     title: "Xem lại nguyên liệu", dish: "Tên món", grams: "g", usda: "Bản ghi USDA", noMatch: "Chưa ghép được USDA. Tìm lại, nếu không nguyên liệu này sẽ không được tính.",
     pleaseConfirm: "Xác nhận giúp", include: "Tính vào", remove: "Xóa", add: "Thêm nguyên liệu", addPh: "ví dụ avocado",

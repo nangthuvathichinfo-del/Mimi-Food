@@ -9,6 +9,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { Camera, Check, ChevronRight, ChevronUp, Cpu, Cloud, History, ImagePlus, Loader2, Pencil, Plus, Receipt, Trash2, Utensils, X } from "lucide-react";
 import { MainFrame, TopBar } from "../components/AppShell";
 import { ft } from "../i18n/food";
+import { APP_CHECK_FALLBACK_EVENT, isAppCheckFallbackStep } from "../food/ai/nativeEngine";
 import { compressReceiptImage, grabFrame } from "../lib/image";
 import { SYSTEM_CAMERA, useCamera } from "../lib/camera";
 import { useAuth } from "../lib/auth";
@@ -395,6 +396,13 @@ const STAGES: Stage[] = ["preparing", "analyzing", "normalizing", "matching"];
 
 function Analyzing({ photo, phase, onCancel, onRetry, onManual }: { photo?: string; phase: Extract<Phase, { k: "analyzing" }>; onCancel: () => void; onRetry: () => void; onManual: () => void }) {
   const at = STAGES.indexOf(phase.stage);
+  // App Android cài ngoài Google Play: Cloud của app bị App Check chặn, Mimi chuyển sang Cloud web. Báo ngay để không tưởng là lỗi.
+  const [appCheck, setAppCheck] = useState(false);
+  useEffect(() => {
+    const on = () => setAppCheck(true);
+    window.addEventListener(APP_CHECK_FALLBACK_EVENT, on);
+    return () => window.removeEventListener(APP_CHECK_FALLBACK_EVENT, on);
+  }, []);
   return (
     <>
       <div className="food__preview food__preview--small">{photo && <img src={photo} alt="" />}</div>
@@ -406,6 +414,7 @@ function Analyzing({ photo, phase, onCancel, onRetry, onManual }: { photo?: stri
           </li>
         ))}
       </ol>
+      {appCheck && <p className="food__tip" role="status">{ft.analyzing.appCheck}</p>}
       {phase.error && (
         <div className="food__notice" role="alert">
           <b>{ft.analyzing.failed}</b> {phase.error}
@@ -499,6 +508,7 @@ function Review({ detected, dish, setDish, alts, rows, setRows, steps, busy, not
           ))}
         </div>
       )}
+      {steps.some(isAppCheckFallbackStep) && <p className="food__tip">{ft.analyzing.appCheck}</p>}
       <p className="food__tip">{ft.review.aiHint}</p>
       <ul className="food__rows">
         {rows.map((r) => {

@@ -45,7 +45,11 @@ export function foodAI(): Promise<FoodAIEngine> {
   if (!cached) {
     cached = (async () => {
       const native = (globalThis as unknown as { mimiNativeAI?: NativeBridge }).mimiNativeAI;
-      if (native) return (await import("./nativeEngine")).nativeEngine(native);
+      if (native) {
+        // Cloud dự phòng khi lời gọi native lỗi (App Check debug trên máy chưa đăng ký token): Firebase AI Logic web.
+        const fallback = API_MODE === "mock" ? async () => (await import("./mockEngine")).mockEngine : async () => (await import("./webHybridEngine")).webHybridEngine;
+        return (await import("./nativeEngine")).nativeEngine(native, fallback);
+      }
       if (API_MODE === "mock") return (await import("./mockEngine")).mockEngine;
       return (await import("./webHybridEngine")).webHybridEngine;
     })();

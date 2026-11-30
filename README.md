@@ -43,7 +43,10 @@ Firebase AI Logic is imported and called at runtime on both platforms:
 | Android | `com.google.firebase:firebase-ai` 18.2.0 + `firebase-ai-ondevice` 16.0.0-beta08 (Gemini Nano on AICore), `@Generable` structured output | [`android/app/src/main/java/app/mimi/food/ai/HybridFoodEngine.kt`](android/app/src/main/java/app/mimi/food/ai/HybridFoodEngine.kt), [`ReceiptReader.kt`](android/app/src/main/java/app/mimi/food/ai/ReceiptReader.kt), [`FoodResult.kt`](android/app/src/main/java/app/mimi/food/ai/FoodResult.kt) |
 
 App Check protects every cloud call (reCAPTCHA Enterprise on the web, the debug provider in the contest APK, which
-the rules allow). Cloud Gemini runs on the Vertex AI backend of Firebase AI Logic.
+the rules allow). Cloud Gemini runs on the Vertex AI backend of Firebase AI Logic. On a phone whose App Check debug
+token is not registered (for example a judge's phone), the app's native Cloud call is rejected; the app then asks
+Gemini Cloud through the web app's own Firebase AI Logic (reCAPTCHA Enterprise App Check), so Mimi Scan Food still
+works. Gemini Nano still runs natively on the phone. See [`frontend/src/food/ai/nativeEngine.ts`](frontend/src/food/ai/nativeEngine.ts).
 
 ### Mimi Scan Food: the hybrid flow
 
@@ -131,6 +134,14 @@ the analysis then runs in the Cloud.
 
 On-device on Android needs a phone with Gemini Nano on AICore (for example Google Pixel 9 or 10, Samsung Galaxy S24
 or S25, with the latest system updates). More detail: [`docs/buildhybridai/android-setup.md`](docs/buildhybridai/android-setup.md#for-judges).
+
+> **Expected on the Android APK, not an error: App Check note.** The APK is installed outside Google Play, so Google
+> can't verify the app for its own Cloud calls on your phone (Firebase App Check: Play Integrity only works for apps
+> from Google Play, and the contest build uses a debug token that is registered per device). Gemini Nano on the phone is
+> not affected. When the app's own Cloud call is rejected, Mimi AI automatically uses Gemini Cloud through the web app
+> (App Check with reCAPTCHA Enterprise), so you still get a result, a few seconds later. While this happens the app
+> shows a short "Heads-up, not an error" note, and the analysis details list that step as *skipped* with the reason.
+> Cloud on the web app is never affected.
 
 ## Pre-existing code and what we built during the contest
 

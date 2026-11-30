@@ -70,6 +70,13 @@ allow debug tokens; risk: anyone unpacking the APK can call Gemini on the projec
 mitigated by the budget alert and removing the token after 16/12); (c) keep Cloud on the APK for the demo video only, and
 judges test the Cloud on the web app.
 
+**Chosen 30/11: (d) Cloud through the web app.** The APK loads the live web app, which already has App Check with
+reCAPTCHA Enterprise. When a native call fails (Cloud rejected by App Check) and the phone is online,
+`frontend/src/food/ai/nativeEngine.ts` asks Gemini Cloud through the web Firebase AI Logic SDK instead; S05 records the
+failed native call. Nano still runs natively. No shared token, App Check enforcement stays on, no new APK. Bills already
+fell back to the server path (`POST /receipts/read`, App Check verified by the backend). Test:
+`frontend/e2e/nativefallback.spec.ts`. Note (c) stays in the judge guide as a safety net.
+
 ## Native Google sign-in in the APK (25/11)
 
 - The Google ID token is only returned to pages from an allowed origin (`Origins.isAllowed` re-checked in
