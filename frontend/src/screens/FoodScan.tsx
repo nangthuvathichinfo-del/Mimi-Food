@@ -300,15 +300,18 @@ function Pick({ photo, notice, onFile, onAnalyze, device, onRecheck }: {
 }) {
   const cam = useRef<HTMLInputElement>(null);
   const lib = useRef<HTMLInputElement>(null);
-  const [shooting, setShooting] = useState(false);
-  // Giống Mimi Scan Receipt: mở camera ngay trong app (getUserMedia). iPhone dùng camera của máy.
+  const nav = useNavigate();
+  // Giống Mimi Scan Receipt: vào màn là mở camera ngay trong app (getUserMedia), không qua bước bấm "Take Photo".
+  // iPhone dùng camera của máy (cần người dùng bấm), nên ở đó vẫn hiện màn chọn ảnh.
+  const [shooting, setShooting] = useState(() => !photo && !SYSTEM_CAMERA);
+  useEffect(() => { if (photo) setShooting(false); }, [photo]); // có ảnh (chụp hoặc thư viện): về màn xem trước
   const take = () => (SYSTEM_CAMERA ? cam.current?.click() : setShooting(true));
   return (
     <>
       {shooting && (
         <FoodCamera
           onShot={(f) => { setShooting(false); onFile(f); }}
-          onClose={() => setShooting(false)}
+          onClose={() => { setShooting(false); if (!photo) (history.length > 1 ? nav(-1) : nav("/")); }}
           onLibrary={() => { setShooting(false); lib.current?.click(); }}
           onSystem={() => { setShooting(false); cam.current?.click(); }}
         />

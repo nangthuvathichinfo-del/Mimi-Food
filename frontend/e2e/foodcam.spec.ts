@@ -22,7 +22,7 @@ test("Scan Food: Chụp ảnh mở camera trong app, chụp xong có ảnh để
   await page.getByText("QUÉT", { exact: true }).click();
   await page.getByRole("link", { name: /^Quét món ăn/ }).click();
 
-  await page.getByRole("button", { name: "Chụp ảnh" }).click();
+  // Vào Quét món ăn là camera mở ngay, giống Quét hóa đơn.
   const cam = page.getByRole("dialog");
   await expect(cam.locator("video")).toBeVisible();
   await expect.poll(() => cam.locator("video").evaluate((v: HTMLVideoElement) => v.videoWidth)).toBeGreaterThan(0);
@@ -42,7 +42,7 @@ test("Scan Food: Chụp ảnh mở camera trong app, chụp xong có ảnh để
   expect(errors).toEqual([]);
 });
 
-test("Scan Food: đóng camera thì quay lại màn chọn ảnh", async ({ page }) => {
+test("Scan Food: đóng camera thì quay lại màn chọn loại quét", async ({ page }) => {
   await page.goto("/?ui=vi");
   await page.locator("input[type=email]").fill("lan@gmail.com");
   await page.locator("input").nth(1).fill("Lan");
@@ -50,8 +50,8 @@ test("Scan Food: đóng camera thì quay lại màn chọn ảnh", async ({ page
   await page.getByText("Mở link (bản thử)").click();
   await page.getByText("QUÉT", { exact: true }).click();
   await page.getByRole("link", { name: /^Quét món ăn/ }).click();
-  await page.getByRole("button", { name: "Chụp ảnh" }).click();
+  await expect(page.getByRole("dialog").locator("video")).toBeVisible();
   await page.getByRole("button", { name: "Đóng camera" }).click();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Chọn từ thư viện" })).toBeVisible();
+  await expect(page.locator("video")).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Mimi AI Scan" })).toBeVisible();
 });
